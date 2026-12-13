@@ -129,10 +129,116 @@
       playTone(205, 0.18, 'sawtooth', 0.025, 0);
       playTone(158, 0.28, 'triangle', 0.03, 0.1);
     },
+    playTableSlam() {
+      // 沉闷的木桌受击低频 + 手掌拍击瞬态（无刺耳高频）
+      const audio = ensureContext();
+      if (!audio) return;
+      const now = audio.currentTime;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(gain);
+      gain.connect(audio.destination);
+      osc.start(now);
+      osc.stop(now + 0.24);
+      playNoiseBurst(0.11, 0.085, 520);
+    },
+    playBottleRattle() {
+      playTone(1480, 0.045, 'sine', 0.012, 0.01);
+      playTone(1760, 0.04, 'sine', 0.01, 0.07);
+      playTone(1560, 0.035, 'sine', 0.008, 0.14);
+    },
+    unlockFromGesture() {
+      if (enabled) ensureContext();
+    },
+    playVoiceClip(url) {
+      this.stopVoiceClip();
+      if (!url || typeof Audio === 'undefined') return null;
+      try {
+        const el = new Audio(url);
+        el.preload = 'auto';
+        el.currentTime = 0;
+        el.muted = !enabled;
+        this._voiceEl = el;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {});
+        }
+        return el;
+      } catch (e) {
+        return null;
+      }
+    },
+    stopVoiceClip() {
+      if (this._voiceEl) {
+        try {
+          this._voiceEl.pause();
+          this._voiceEl.currentTime = 0;
+        } catch (e) {}
+        this._voiceEl = null;
+      }
+    },
     playChime() {
       playTone(523.25, 0.25, 'sine', 0.04, 0);
       playTone(659.25, 0.3, 'sine', 0.035, 0.12);
       playTone(783.99, 0.45, 'sine', 0.03, 0.24);
+    },
+    playCorkPop() {
+      playTone(340, 0.045, 'sine', 0.045, 0);
+      playTone(620, 0.035, 'triangle', 0.03, 0.025);
+    },
+    playWoodStep(hollow) {
+      const f = hollow ? 115 : 138;
+      playTone(f, 0.09, 'triangle', hollow ? 0.045 : 0.028, 0);
+      playNoiseBurst(0.05, hollow ? 0.026 : 0.015, hollow ? 480 : 620);
+    },
+    playLanternClick() {
+      playTone(860, 0.06, 'triangle', 0.035, 0);
+      playNoiseBurst(0.18, 0.022, 1800);
+      playTone(440, 0.16, 'sine', 0.025, 0.06);
+    },
+    playPaperWet() {
+      playNoiseBurst(0.55, 0.028, 1150);
+      playTone(480, 0.28, 'sine', 0.018, 0.12);
+      playTone(640, 0.36, 'sine', 0.02, 0.28);
+    },
+    playBushRustle() {
+      playNoiseBurst(0.38, 0.032, 2200);
+      playNoiseBurst(0.26, 0.022, 1600);
+    },
+    duckAmbient(flag) {
+      this._ducked = Boolean(flag);
+    },
+    setForestZone(zone, streamProx) {
+      this._forestZone = zone || 'off';
+      this._streamProx = Math.max(0, Math.min(1, Number(streamProx) || 0));
+      if (!enabled || this._forestZone === 'off') {
+        if (this._forestTimer) {
+          clearInterval(this._forestTimer);
+          this._forestTimer = null;
+        }
+        return;
+      }
+      if (!this._forestTimer) {
+        const self = this;
+        this._forestTimer = setInterval(function () {
+          if (!enabled || self._forestZone === 'off') return;
+          const duck = self._ducked ? 0.25 : 1.0;
+          if (self._forestZone === 'cabin') {
+            playNoiseBurst(0.6, 0.007 * duck, 320);
+          } else {
+            playNoiseBurst(0.75, 0.012 * duck, 440 + Math.random() * 180);
+            if (self._streamProx > 0.12) {
+              playNoiseBurst(0.55, (0.012 + self._streamProx * 0.026) * duck, 1250 + Math.random() * 350);
+            }
+          }
+        }, 1250);
+      }
     }
   };
 

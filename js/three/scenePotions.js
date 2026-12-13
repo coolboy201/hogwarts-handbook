@@ -1,62 +1,110 @@
 /* ============================================================
-   js/three/scenePotions.js — 场景三：魔药教室、魔药教授 NPC 与两步配药玩法
-   （含真实门洞与碰撞、GLB 教授模型+骨骼动画、先选瓶再倒入、独立防穿模近景突脸演出）
+   js/three/scenePotions.js — 场景三：哥特式魔药教室、多层物理光照、GLSL魔药与《雾里的蓝光》教授演出
    ============================================================ */
 (function () {
   window.HogwartsApp = window.HogwartsApp || {};
 
+  function sampleLipSync(timeline, t) {
+    if (!Array.isArray(timeline) || timeline.length === 0) {
+      return { jaw: 0, lipSpread: 0, lipPucker: 0, lipPress: 0.3, brow: 0.7 };
+    }
+    if (t <= timeline[0].t) return timeline[0];
+    const last = timeline[timeline.length - 1];
+    if (t >= last.t) return last;
+
+    for (let i = 0; i < timeline.length - 1; i++) {
+      const a = timeline[i];
+      const b = timeline[i + 1];
+      if (t >= a.t && t <= b.t) {
+        const span = Math.max(0.0001, b.t - a.t);
+        const u = (t - a.t) / span;
+        const s = u * u * (3 - 2 * u);
+        return {
+          syl: a.syl,
+          jaw: a.jaw + (b.jaw - a.jaw) * s,
+          lipSpread: a.lipSpread + (b.lipSpread - a.lipSpread) * s,
+          lipPucker: a.lipPucker + (b.lipPucker - a.lipPucker) * s,
+          lipPress: a.lipPress + (b.lipPress - a.lipPress) * s,
+          brow: a.brow + (b.brow - a.brow) * s
+        };
+      }
+    }
+    return last;
+  }
+
   function createPotionsScene(THREE, textures, options) {
     const isMobile = Boolean(options && options.isMobile);
-    const cfg = window.HogwartsApp.PROFESSOR_CONFIG || {
-      name: '赛弗勒斯·黑杉教授',
-      modelUrl: './assets/models/professor.glb',
-      animations: { idle: 'Idle', turnHead: 'TurnHead', leanIn: 'LeanIn' },
-      placement: { x: -2.35, y: 0, z: -2.15, rotationY: 0.52 },
-      approachDistance: 4.3,
-      scareDurationMs: 1050,
-      scareCameraOffset: { forward: 0.92, height: 1.62, lookHeight: 1.56 },
-      lines: {
-        approach: '先看配方，再碰药瓶。',
-        wrongPour: '你刚才倒了什么？',
-        success: '至少这次，你看了配方。',
-        retryPrompt: '本轮配药已清空，请先重新看清配方顺序再选瓶。'
-      }
+    const quality = (options && options.quality) || (isMobile ? 'low' : 'high');
+    const cfg = window.HogwartsApp.PROFESSOR_CONFIG || {};
+    const questData = (window.HogwartsApp.DATA && window.HogwartsApp.DATA.MIST_QUEST_DATA) || {};
+    const seqCfg = cfg.sequence || {
+      glanceEnd: 0.35,
+      palmContactTime: 0.56,
+      shakeDuration: 0.18,
+      speechStart: 0.80,
+      speechDuration: 2.71,
+      withdrawStart: 3.51,
+      totalDuration: 4.05
+    };
+    const lines = cfg.lines || {
+      approach: '先看配方，再碰药瓶。',
+      questBrief: '林中小屋的巡林簿受了潮。配一剂显影药水，把还能读出来的那一页带回来。',
+      wrongPour: '你刚才倒了什么？',
+      success: '至少这次，你看了配方。',
+      retryPrompt: '本轮配药已清空，请先重新看清配方顺序再选瓶。'
     };
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0d1219);
-    scene.fog = new THREE.FogExp2(0x0d1219, 0.044);
+    scene.background = new THREE.Color(0x161f2b);
+    scene.fog = new THREE.FogExp2(0x161f2b, quality === 'low' ? 0.022 : 0.026);
+    if (options && options.envMap) {
+      scene.environment = options.envMap;
+    }
 
-    const hemi = new THREE.HemisphereLight(0x41566c, 0x17120e, 0.58);
+    /* ---------- 1. Three.js r160 多层物理光照系统（彻底消除大面积纯黑） ---------- */
+    const hemi = new THREE.HemisphereLight(0xc4d8ff, 0x8a6548, 1.25);
     scene.add(hemi);
+
+    const ambient = new THREE.AmbientLight(0xffe8d0, 0.45);
+    scene.add(ambient);
 
     const stoneMat = new THREE.MeshStandardMaterial({
       map: textures.wet_stone_albedo || null,
-      bumpMap: textures.wet_stone_bump || null,
+      bumpMap: quality === 'low' ? null : (textures.wet_stone_bump || null),
       bumpScale: 0.055,
-      color: 0x5d6770,
-      roughness: 0.74,
+      color: 0x76828e,
+      roughness: 0.72,
+      metalness: 0.07
+    });
+    const archStoneMat = new THREE.MeshStandardMaterial({
+      map: textures.wet_stone_albedo || null,
+      color: 0x626e7a,
+      roughness: 0.78,
       metalness: 0.08
     });
     const wetFloorMat = new THREE.MeshStandardMaterial({
       map: textures.wet_stone_albedo || null,
-      color: 0x3b434b,
-      roughness: 0.34,
+      color: 0x525d68,
+      roughness: 0.36,
       metalness: 0.14
     });
-    const shelfWoodMat = new THREE.MeshStandardMaterial({
-      color: 0x332216,
-      roughness: 0.82
-    });
+    const shelfWoodMat = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.78 });
     const doorWoodMat = new THREE.MeshStandardMaterial({
       map: textures.aged_wood_bench || null,
-      color: 0x3b2719,
-      roughness: 0.76
+      color: 0x523724,
+      roughness: 0.74
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      map: textures.worn_brass || null,
+      color: 0xd4aa5c,
+      roughness: 0.28,
+      metalness: 0.86
     });
 
-    // 1. 地下潮湿条石教室空间（复用原房间范围 x∈[-4.6,4.6], z∈[-4.6,4.6]）
+    // 2. 哥特式地下教室空间、拱柱与南墙敞开门洞
     const floor = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.2, 9.6), wetFloorMat);
     floor.position.set(0, -0.1, 0);
+    floor.receiveShadow = true;
     floor.userData = { walkable: true };
     scene.add(floor);
     const walkableMeshes = [floor];
@@ -65,11 +113,23 @@
     ceiling.position.set(0, 4.35, 0);
     scene.add(ceiling);
 
+    // 哥特式横向拱肋与壁柱，赋予古老魔法教室体量感
+    [-2.4, 0.4, 3.0].forEach(function (az) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.36, 0.42), archStoneMat);
+      beam.position.set(0, 4.08, az);
+      scene.add(beam);
+      [-4.32, 4.32].forEach(function (px) {
+        const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.2, 0.46), archStoneMat);
+        pilaster.position.set(px, 2.1, az);
+        scene.add(pilaster);
+      });
+    });
+
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(9.8, 4.5, 0.4), stoneMat);
     backWall.position.set(0, 2.15, -4.6);
+    backWall.receiveShadow = true;
     scene.add(backWall);
 
-    // 南墙带真实敞开门洞（x∈[-1.0, 1.0] 完全贯通，不挡通行）
     const frontWallLeft = new THREE.Mesh(new THREE.BoxGeometry(3.9, 4.5, 0.4), stoneMat);
     frontWallLeft.position.set(-2.95, 2.15, 4.6);
     scene.add(frontWallLeft);
@@ -82,55 +142,107 @@
     frontWallTop.position.set(0, 3.75, 4.6);
     scene.add(frontWallTop);
 
-    // 敞开的地窖木门扇（向外侧折开，绝不阻挡门洞）
     const openDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.7, 3.05, 0.12), doorWoodMat);
     openDoorLeaf.position.set(1.65, 1.52, 4.18);
     openDoorLeaf.rotation.y = -1.25;
     scene.add(openDoorLeaf);
 
-    const exitPlaque = window.HogwartsApp.Models.createSignPlaque(THREE, '返回城堡走廊', '地窖石门 · 出口', '#7fa898');
+    const exitPlaque = window.HogwartsApp.Models.createSignPlaque(THREE, '返回城堡走廊', '地窖石门 · 出口', '#82b5a2');
     exitPlaque.position.set(0, 3.35, 4.34);
     exitPlaque.rotation.y = Math.PI;
     scene.add(exitPlaque);
 
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.5, 9.8), stoneMat);
     leftWall.position.set(-4.6, 2.15, 0);
+    leftWall.receiveShadow = true;
     scene.add(leftWall);
 
     const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.5, 9.8), stoneMat);
     rightWall.position.set(4.6, 2.15, 0);
+    rightWall.receiveShadow = true;
     scene.add(rightWall);
 
-    // 墙面暖壁灯与操作台上方吊灯
-    const sconceLeft = new THREE.PointLight(0xe5a955, 1.35, 10);
-    sconceLeft.position.set(-3.8, 2.9, -1.8);
+    // 高窗冷色月光 + 轻量级体积光柱（西墙高处，形成冷暖反差）
+    const moonWindow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.1, 1.8),
+      new THREE.MeshBasicMaterial({ color: 0x8bb6e0 })
+    );
+    moonWindow.position.set(-4.36, 3.1, -0.5);
+    moonWindow.rotation.y = Math.PI / 2;
+    scene.add(moonWindow);
+
+    const moonShaft = new THREE.Mesh(
+      new THREE.ConeGeometry(1.6, 5.2, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x9ac2eb, transparent: true, opacity: 0.065, depthWrite: false, side: THREE.DoubleSide })
+    );
+    moonShaft.position.set(-2.3, 2.1, -0.5);
+    moonShaft.rotation.z = -0.78;
+    scene.add(moonShaft);
+
+    const moonSpot = new THREE.SpotLight(0x9ec4f0, 26, 14, Math.PI / 4, 0.55, 2);
+    moonSpot.position.set(-4.2, 3.3, -0.5);
+    moonSpot.target.position.set(0.2, 0.3, -0.4);
+    scene.add(moonSpot);
+    scene.add(moonSpot.target);
+
+    // 东墙壁炉与暖色炭火（2000K 暖光跳动）
+    const hearthFrame = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.9, 1.85), archStoneMat);
+    hearthFrame.position.set(4.2, 0.95, 1.0);
+    scene.add(hearthFrame);
+    const hearthFire = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.55, 1.05),
+      new THREE.MeshBasicMaterial({ color: 0xff8b3d })
+    );
+    hearthFire.position.set(3.92, 0.42, 1.0);
+    scene.add(hearthFire);
+    const fireplaceLight = new THREE.PointLight(0xff9442, 26, 12, 2);
+    fireplaceLight.position.set(3.45, 0.95, 1.0);
+    scene.add(fireplaceLight);
+
+    // 两侧壁灯烛火（Three.js r160 物理强度 + 独立相位闪烁）
+    const sconceLeft = new THREE.PointLight(0xffb862, 19, 13, 2);
+    sconceLeft.position.set(-3.75, 2.85, -1.8);
     scene.add(sconceLeft);
 
-    const sconceRight = new THREE.PointLight(0xe5a955, 1.35, 10);
-    sconceRight.position.set(3.8, 2.9, -1.8);
+    const sconceRight = new THREE.PointLight(0xffb862, 19, 13, 2);
+    sconceRight.position.set(3.75, 2.85, -1.8);
     scene.add(sconceRight);
 
-    const overheadWarm = new THREE.PointLight(0xf3d49b, 1.18, 7.8);
-    overheadWarm.position.set(0, 3.15, 0.4);
+    const backSconce = new THREE.PointLight(0xf6c982, 16, 12, 2);
+    backSconce.position.set(0, 3.1, 2.8);
+    scene.add(backSconce);
+
+    // 操作台正上方实体黄铜吊灯（重点照亮托盘三瓶主材、标签、坩埚与配方板）
+    const lampChain = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.45, 8), brassMat);
+    lampChain.position.set(0, 3.62, -0.35);
+    scene.add(lampChain);
+    const lampRing = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.025, 10, 24), brassMat);
+    lampRing.rotation.x = Math.PI / 2;
+    lampRing.position.set(0, 2.92, -0.35);
+    scene.add(lampRing);
+
+    const overheadWarm = new THREE.PointLight(0xffe0ad, 30, 12, 2);
+    overheadWarm.position.set(0, 2.82, -0.25);
+    if (quality !== 'low') {
+      overheadWarm.castShadow = true;
+      overheadWarm.shadow.mapSize.set(1024, 1024);
+      overheadWarm.shadow.bias = -0.001;
+    }
     scene.add(overheadWarm);
 
-    // 2. 背景药材木架与实例化装饰药瓶
+    // 3. 背景药材架与高辨识度装饰药瓶
     [-2.85, 2.85].forEach(function (sx) {
       const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.9, 0.45), shelfWoodMat);
       shelf.position.set(sx, 1.45, -4.15);
       scene.add(shelf);
     });
 
-    const decorGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.22, 8);
-    const decorMat = new THREE.MeshStandardMaterial({
-      color: 0x6f8fa3,
-      roughness: 0.22,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.72
-    });
-    const decorCount = isMobile ? 16 : 32;
-    const decorInst = new THREE.InstancedMesh(decorGeo, decorMat, decorCount);
+    const decorCount = quality === 'low' ? 14 : (isMobile ? 18 : 32);
+    const decorInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.055, 0.065, 0.22, 8),
+      new THREE.MeshStandardMaterial({ color: 0x89aec4, roughness: 0.2, transparent: true, opacity: 0.78 }),
+      decorCount
+    );
     const dummy = new THREE.Object3D();
     for (let i = 0; i < decorCount; i++) {
       const side = i % 2 === 0 ? -2.85 : 2.85;
@@ -143,13 +255,12 @@
     }
     scene.add(decorInst);
 
-    // 3. 墙面 3D 配方板（位于北墙正中，操作台后上方，始终清晰可见）
+    // 4. 配方板、魔药操作台与 GLSL 铜铁坩埚
     const recipeBoard = window.HogwartsApp.Models.createRecipeBoard3D(THREE);
     recipeBoard.position.set(0, 2.38, -4.32);
     scene.add(recipeBoard);
 
-    // 4. 魔药操作台与锡镴坩埚
-    const bench = window.HogwartsApp.Models.createPotionsBench(THREE, textures);
+    const bench = window.HogwartsApp.Models.createPotionsBench(THREE, textures, quality);
     bench.position.set(0, 0, -0.4);
     scene.add(bench);
 
@@ -157,75 +268,49 @@
     cauldron.position.set(0, 0.99, -0.42);
     scene.add(cauldron);
 
-    // 5. 讲台与魔药教授 NPC（左前方，不堵门、不挡操作台）
+    // 5. 讲台与写实魔药教授 NPC（独立电影级三点布光 Key + Fill + Rim）
+    const placement = cfg.placement || { x: -2.28, y: 0, z: -2.08, rotationY: 0.48 };
     const lectern = window.HogwartsApp.Models.createLectern(THREE, textures);
-    lectern.position.set(-2.02, 0, -1.56);
-    lectern.rotation.y = cfg.placement.rotationY;
+    lectern.position.set(-1.98, 0, -1.52);
+    lectern.rotation.y = placement.rotationY;
     scene.add(lectern);
 
     const professorRig = new THREE.Group();
     professorRig.name = 'ProfessorRig';
-    professorRig.position.set(cfg.placement.x, cfg.placement.y, cfg.placement.z);
-    professorRig.rotation.y = cfg.placement.rotationY;
+    professorRig.position.set(placement.x, placement.y, placement.z);
+    professorRig.rotation.y = placement.rotationY;
     scene.add(professorRig);
 
-    // 教授面部柔和补光（保证近景面部清晰可辨，无频闪）
-    const professorFaceLight = new THREE.PointLight(0xead9be, 0.55, 3.2);
-    professorFaceLight.position.set(0.15, 1.88, 0.85);
-    professorRig.add(professorFaceLight);
+    const professorFaceKey = new THREE.PointLight(0xffead0, 14, 5.5, 2);
+    professorFaceKey.position.set(0.32, 1.88, 0.98);
+    professorRig.add(professorFaceKey);
 
-    // 先挂载程序化兜底模型，异步无缝升级为 assets/models/professor.glb
-    let professorModel = window.HogwartsApp.Models.createProfessorFallback(THREE);
-    let professorModelSource = 'fallback';
-    let professorMixer = null;
-    let professorActions = {};
-    let currentAnimName = '';
-    let headNode = professorModel.userData.head || null;
-    let spineNode = professorModel.userData.spine || null;
+    const professorFaceFill = new THREE.PointLight(0xa8c6e8, 6.5, 4.8, 2);
+    professorFaceFill.position.set(-0.55, 1.65, 0.75);
+    professorRig.add(professorFaceFill);
+
+    const professorRimLight = new THREE.PointLight(0x9bc4ee, 16, 4.5, 2);
+    professorRimLight.position.set(-0.35, 1.98, -0.52);
+    professorRig.add(professorRimLight);
+
+    const professorModel = window.HogwartsApp.Models.createProfessorFallback(THREE);
     professorRig.add(professorModel);
+    const spineNode = professorModel.userData.spine;
+    const headNode = professorModel.userData.head;
+    const applyFace = professorModel.userData.applyFace;
+    const setRightArm = professorModel.userData.setRightArm;
 
-    function playProfessorAnim(animKey, loopOnce) {
-      if (!professorMixer) return;
-      const clipName = (cfg.animations && cfg.animations[animKey]) || animKey;
-      const action = professorActions[clipName];
-      if (!action) return;
-      if (currentAnimName === clipName && !loopOnce) return;
-
-      Object.keys(professorActions).forEach(function (k) {
-        if (k !== clipName) professorActions[k].fadeOut(0.14);
-      });
-      action.reset();
-      action.setLoop(loopOnce ? THREE.LoopOnce : THREE.LoopRepeat, loopOnce ? 1 : Infinity);
-      action.clampWhenFinished = Boolean(loopOnce);
-      action.fadeIn(0.12).play();
-      currentAnimName = clipName;
-    }
-
+    let glbLoaded = false;
     if (window.HogwartsApp.GLBLoader && cfg.modelUrl) {
-      window.HogwartsApp.GLBLoader.load(THREE, cfg.modelUrl).then(function (glb) {
-        professorRig.remove(professorModel);
-        professorModel = glb.scene;
-        professorModelSource = 'glb';
-        professorRig.add(professorModel);
-
-        headNode = professorModel.getObjectByName('Head') || null;
-        spineNode = professorModel.getObjectByName('Spine') || null;
-
-        if (glb.animations && glb.animations.length > 0 && THREE.AnimationMixer) {
-          professorMixer = new THREE.AnimationMixer(professorModel);
-          glb.animations.forEach(function (clip) {
-            professorActions[clip.name] = professorMixer.clipAction(clip);
-          });
-          playProfessorAnim('idle', false);
-        }
+      window.HogwartsApp.GLBLoader.load(THREE, cfg.modelUrl).then(function () {
+        glbLoaded = true;
       }).catch(function () {
-        // 离线或 file:// 场景下保留高质量程序化兜底教授
-        professorModelSource = 'fallback';
+        glbLoaded = false;
       });
     }
 
-    // 6. 粒子系统（银桦灰粉尘 / 萤火苔光点 / 倒错冒烟）
-    const pCount = isMobile ? 28 : 54;
+    // 6. 粒子系统（魔药反应粒子 + 空气浮尘）
+    const pCount = quality === 'low' ? 24 : (isMobile ? 32 : 60);
     const pGeo = new THREE.BufferGeometry();
     const pPositions = new Float32Array(pCount * 3);
     const pVelocities = [];
@@ -236,39 +321,44 @@
       pVelocities.push({ vx: 0, vy: 0, vz: 0, life: 0 });
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
-    const pMat = new THREE.PointsMaterial({
-      color: 0xdce6f0,
-      size: 0.045,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false
-    });
+    const pMat = new THREE.PointsMaterial({ color: 0xdce6f0, size: 0.045, transparent: true, opacity: 0.92, depthWrite: false });
     const particles = new THREE.Points(pGeo, pMat);
     scene.add(particles);
 
     function spawnParticles(mode) {
-      if (mode === 'powder') {
-        pMat.color.setHex(0xe2ebf2);
-        pMat.size = 0.036;
+      if (mode === 'silver_dew') {
+        pMat.color.setHex(0xdaf0ff);
+        pMat.size = 0.04;
         for (let i = 0; i < pCount; i++) {
-          pPositions[i * 3] = (Math.random() - 0.5) * 0.14;
-          pPositions[i * 3 + 1] = 1.98 + Math.random() * 0.24;
-          pPositions[i * 3 + 2] = -0.42 + (Math.random() - 0.5) * 0.14;
-          pVelocities[i] = { vx: (Math.random() - 0.5) * 0.08, vy: -0.55 - Math.random() * 0.35, vz: (Math.random() - 0.5) * 0.08, life: 1.4 };
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.random() * 0.25;
+          pPositions[i * 3] = Math.cos(a) * r;
+          pPositions[i * 3 + 1] = 1.56 + Math.random() * 0.14;
+          pPositions[i * 3 + 2] = -0.42 + Math.sin(a) * r;
+          pVelocities[i] = { vx: Math.cos(a) * 0.16, vy: 0.18 + Math.random() * 0.16, vz: Math.sin(a) * 0.16, life: 1.4 };
         }
-      } else if (mode === 'sparks') {
-        pMat.color.setHex(0xffd778);
-        pMat.size = 0.052;
+      } else if (mode === 'grey_moss') {
+        pMat.color.setHex(0x63d68f);
+        pMat.size = 0.044;
+        for (let i = 0; i < pCount; i++) {
+          pPositions[i * 3] = (Math.random() - 0.5) * 0.22;
+          pPositions[i * 3 + 1] = 1.88 + Math.random() * 0.2;
+          pPositions[i * 3 + 2] = -0.42 + (Math.random() - 0.5) * 0.22;
+          pVelocities[i] = { vx: (Math.random() - 0.5) * 0.06, vy: -0.32 - Math.random() * 0.22, vz: (Math.random() - 0.5) * 0.06, life: 1.6 };
+        }
+      } else if (mode === 'moon_salt') {
+        pMat.color.setHex(0x7ac8ff);
+        pMat.size = 0.056;
         for (let i = 0; i < pCount; i++) {
           const a = Math.random() * Math.PI * 2;
           const r = Math.random() * 0.28;
           pPositions[i * 3] = Math.cos(a) * r;
-          pPositions[i * 3 + 1] = 1.52 + Math.random() * 0.08;
+          pPositions[i * 3 + 1] = 1.52 + Math.random() * 0.1;
           pPositions[i * 3 + 2] = -0.42 + Math.sin(a) * r;
-          pVelocities[i] = { vx: (Math.random() - 0.5) * 0.12, vy: 0.28 + Math.random() * 0.35, vz: (Math.random() - 0.5) * 0.12, life: 2.2 };
+          pVelocities[i] = { vx: (Math.random() - 0.5) * 0.1, vy: 0.34 + Math.random() * 0.38, vz: (Math.random() - 0.5) * 0.1, life: 2.3 };
         }
       } else if (mode === 'smoke') {
-        pMat.color.setHex(0xb8c0c8);
+        pMat.color.setHex(0xa8b4be);
         pMat.size = 0.11;
         for (let i = 0; i < pCount; i++) {
           const a = Math.random() * Math.PI * 2;
@@ -282,74 +372,94 @@
       pGeo.attributes.position.needsUpdate = true;
     }
 
-    // 7. 教室内可走动角色与碰撞体（保证门洞贯通、操作台与讲台不卡墙）
+    // 7. 玩家实体、跳跃与碰撞（门洞贯通、讲台与操作台不阻挡路线）
     const player = {
       pos: new THREE.Vector3(0, 1.65, 3.35),
       yaw: 0,
       pitch: -0.05,
+      velY: 0,
       target: null,
       radius: 0.32
     };
 
     const colliders = [
-      // 中央操作台 + 坩埚
-      { name: 'bench', minX: -1.42, maxX: 1.42, minZ: -1.05, maxZ: 0.25 },
-      // 讲台与魔药教授站位
-      { name: 'lectern_professor', minX: -2.75, maxX: -1.64, minZ: -2.55, maxZ: -1.24 }
+      { name: 'bench', minX: -1.46, maxX: 1.46, minZ: -1.06, maxZ: 0.28 },
+      { name: 'lectern_professor', minX: -2.72, maxX: -1.62, minZ: -2.52, maxZ: -1.20 }
     ];
 
     function canStandAt(x, z) {
       const r = player.radius;
-      // 房间四壁边界（南墙门洞 x∈[-0.78, 0.78] 允许走到 z=4.22 触发出门）
       const inDoorway = Math.abs(x) <= 0.78;
       const maxZ = inDoorway ? 4.22 : 4.02;
       if (x < -4.02 || x > 4.02 || z < -3.72 || z > maxZ) return false;
-
       for (let i = 0; i < colliders.length; i++) {
         const c = colliders[i];
-        if (x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r) {
-          return false;
-        }
+        if (x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r) return false;
       }
       return true;
     }
 
-    // 8. 镜头状态与独立突脸演出镜头（不移动玩家实体，防止把玩家推进墙里）
-    let cameraMode = 'explore'; // 'explore' | 'workbench'
-    const scareCamera = new THREE.PerspectiveCamera(42, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 22);
+    // 8. 镜头、演出、口型同步与支线状态
+    let cameraMode = 'explore';
+    const scareCamera = new THREE.PerspectiveCamera(41, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 22);
 
-    // 9. 配药与教授互动状态
     let brewStep = 0;
     let selectedIngredientId = null;
+    let wrongCountInRound = 0;
     let runeRevealProgress = 0;
     let runeReadyToInspect = false;
     let runeInspected = false;
     let rippleTimer = 0;
     let coldMistTarget = 0;
     let activePour = null;
+    let bottleRattleTimer = 0;
 
     let hasGreetedPlayer = false;
     let currentHeadYaw = 0;
-    let scareState = {
+    let prevHeadYaw = 0;
+    let blinkTimer = 2.4;
+
+    const scareState = {
       active: false,
       elapsed: 0,
-      duration: (cfg.scareDurationMs || 1050) / 1000,
       reducedMotion: false,
-      onComplete: null
+      shakeScale: 1.0,
+      slamFired: false,
+      speechStarted: false,
+      voiceEl: null,
+      shakeOffsetY: 0,
+      lastPalmContactAt: null,
+      lastShakeStartAt: null,
+      lastSlamSoundAt: null,
+      lastSyllable: '',
+      spokenLine: lines.wrongPour,
+      onComplete: null,
+      onSpeechStart: null
     };
+
+    function setLiquidReaction(mode, baseHex, accentHex, glowHex, glowIntensity) {
+      const u = cauldron.userData.liquidUniforms;
+      if (u) {
+        u.uReactionMode.value = mode;
+        u.uBaseColor.value.setHex(baseHex);
+        u.uAccentColor.value.setHex(accentHex);
+        u.uRippleStrength.value = mode === 1 ? 0.95 : (mode === 4 ? 1.1 : 0.45);
+      } else {
+        cauldron.userData.liquidMat.color.setHex(baseHex);
+        cauldron.userData.liquidMat.emissive.setHex(accentHex);
+      }
+      cauldron.userData.glowLight.color.setHex(glowHex);
+      cauldron.userData.glowLight.intensity = glowIntensity;
+    }
 
     function syncFromSavedState() {
       const st = window.HogwartsApp.State && window.HogwartsApp.State.get();
-      if (st && st.clues && st.clues.potions) {
+      if (st && st.mistQuest && st.mistQuest.hasPotion) {
         brewStep = 3;
         runeRevealProgress = 1;
         runeReadyToInspect = true;
-        runeInspected = true;
-        cauldron.userData.liquidMat.color.setHex(0xb8862f);
-        cauldron.userData.liquidMat.emissive.setHex(0x6e4f16);
-        cauldron.userData.glowLight.color.setHex(0xf4c56a);
-        cauldron.userData.glowLight.intensity = 2.0;
-        cauldron.userData.runeMat.opacity = 0.96;
+        setLiquidReaction(3, 0x26629e, 0x7ac8ff, 0x7ac8ff, 18);
+        cauldron.userData.runeMat.opacity = 0.92;
         if (recipeBoard.userData.updateSteps) recipeBoard.userData.updateSteps(3);
       }
     }
@@ -365,20 +475,29 @@
       });
     }
 
+    function resetProfessorPose() {
+      professorRig.position.set(placement.x, placement.y, placement.z);
+      professorRig.rotation.y = placement.rotationY;
+      spineNode.position.set(0, 1.0, 0);
+      spineNode.rotation.set(0, 0, 0);
+      headNode.rotation.set(0, 0, 0);
+      setRightArm(0, 0, 0, 0);
+      applyFace({ jaw: 0, lipSpread: 0, lipPucker: 0, lipPress: 0.2, brow: 0.15, blink: 0, gazeX: 0, gazeY: 0, hairSwayX: 0, hairSwayZ: 0 });
+      professorFaceKey.intensity = 14;
+    }
+
     function resetBrewing() {
       brewStep = 0;
       selectedIngredientId = null;
       activePour = null;
+      bottleRattleTimer = 0;
       runeRevealProgress = 0;
       runeReadyToInspect = false;
       runeInspected = false;
       coldMistTarget = 0;
       rippleTimer = 0;
       resetBottlePositions();
-      cauldron.userData.liquidMat.color.setHex(0x263a4d);
-      cauldron.userData.liquidMat.emissive.setHex(0x0d1b29);
-      cauldron.userData.glowLight.color.setHex(0x4a7599);
-      cauldron.userData.glowLight.intensity = 0.4;
+      setLiquidReaction(0, 0x274056, 0x5ea2d8, 0x5fa6dc, 5.0);
       cauldron.userData.coldMistMat.opacity = 0;
       cauldron.userData.runeMat.opacity = 0;
       if (recipeBoard.userData.updateSteps) recipeBoard.userData.updateSteps(0);
@@ -388,12 +507,15 @@
       if (scareState.active || activePour) {
         return { blocked: true, selectedId: selectedIngredientId };
       }
-      const P = window.HogwartsApp.DATA.POTION_DATA;
-      const found = P.ingredients.find(function (item) { return item.id === ingId; });
+      const list = (questData.ingredients) || [];
+      const found = list.find(function (item) { return item.id === ingId; });
       if (!found) return { blocked: false, selectedId: selectedIngredientId };
 
       selectedIngredientId = ingId;
       resetBottlePositions();
+      if (window.HogwartsApp.Sound && window.HogwartsApp.Sound.playCorkPop) {
+        window.HogwartsApp.Sound.playCorkPop();
+      }
       return {
         blocked: false,
         selectedId: ingId,
@@ -406,12 +528,19 @@
       if (!scareState.active) return false;
       scareState.active = false;
       scareState.elapsed = 0;
+      scareState.slamFired = false;
+      scareState.speechStarted = false;
+      scareState.shakeOffsetY = 0;
       scareState.onComplete = null;
+      scareState.onSpeechStart = null;
+      scareState.voiceEl = null;
+      if (window.HogwartsApp.Sound) {
+        if (window.HogwartsApp.Sound.stopVoiceClip) window.HogwartsApp.Sound.stopVoiceClip();
+        if (window.HogwartsApp.Sound.duckAmbient) window.HogwartsApp.Sound.duckAmbient(false);
+      }
       activePour = null;
-      professorFaceLight.intensity = 0.55;
-      if (spineNode) spineNode.rotation.set(0, 0, 0);
-      if (headNode) headNode.rotation.set(0, 0, 0);
-      playProfessorAnim('idle', false);
+      bottleRattleTimer = 0;
+      resetProfessorPose();
       resetBrewing();
       return true;
     }
@@ -422,7 +551,7 @@
         return { blocked: true, message: '请等待当前动作结束。' };
       }
       if (brewStep >= 3) {
-        return { ok: true, step: 3, message: '本轮配药已完成。可观察锅底秘文，或点击「再次挑战」。' };
+        return { ok: true, step: 3, message: '显影药水已配成。可前往禁林林中小屋，或点击「再次挑战」。' };
       }
       if (!selectedIngredientId) {
         return { ok: false, noSelection: true, step: brewStep, message: '请先选择一瓶药材，再执行「倒入」。' };
@@ -430,79 +559,99 @@
 
       const ingId = selectedIngredientId;
       selectedIngredientId = null;
-      const P = window.HogwartsApp.DATA.POTION_DATA;
+      const order = questData.correctOrder || ['silver_dew', 'grey_moss', 'moon_salt'];
       const bottle = bench.userData.bottles[ingId];
       if (bottle) {
         activePour = {
           bottle: bottle,
           elapsed: 0,
-          duration: 0.65,
+          duration: 0.58,
           homePos: bottle.userData.homePos.clone()
         };
       }
 
-      const expected = P.correctOrder[brewStep];
+      const expected = order[brewStep];
       if (ingId === expected) {
         brewStep += 1;
         if (recipeBoard.userData.updateSteps) recipeBoard.userData.updateSteps(brewStep);
 
         if (brewStep === 1) {
-          spawnParticles('powder');
-          coldMistTarget = 0.62;
-          cauldron.userData.liquidMat.color.setHex(0x45586b);
-          cauldron.userData.glowLight.color.setHex(0xc8d8e8);
-          cauldron.userData.glowLight.intensity = 1.05;
-          if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPourPowder();
-          return { ok: true, step: 1, message: '已倒入「银桦灰」，素白冷雾沿锅壁沉定。请继续对照配方选瓶。' };
+          spawnParticles('silver_dew');
+          rippleTimer = 2.6;
+          coldMistTarget = 0.25;
+          setLiquidReaction(1, 0x3b6787, 0xbfe6ff, 0x9cd8ff, 15);
+          if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playLiquidRipple();
+          return { ok: true, step: 1, message: '银露入锅，液面荡开一圈清亮波纹。请继续对照配方选瓶。' };
         }
         if (brewStep === 2) {
-          rippleTimer = 2.4;
-          coldMistTarget = 0.15;
-          cauldron.userData.liquidMat.color.setHex(0x215ea8);
-          cauldron.userData.emissiveIntensity = 0.7;
-          cauldron.userData.liquidMat.emissive.setHex(0x1e60b8);
-          cauldron.userData.glowLight.color.setHex(0x4ea8ff);
-          cauldron.userData.glowLight.intensity = 3.0;
-          if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playLiquidRipple();
-          return { ok: true, step: 2, message: '已倒入「月露草」，坩埚泛起幽蓝波纹。请完成最后一步。' };
+          spawnParticles('grey_moss');
+          coldMistTarget = 0.35;
+          setLiquidReaction(2, 0x265947, 0x57d68d, 0x4cc47e, 17);
+          if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPourPowder();
+          return { ok: true, step: 2, message: '灰苔液缓缓沉降，液面铺开细密绿色纹路。请完成最后一步。' };
         }
         if (brewStep === 3) {
-          spawnParticles('sparks');
-          coldMistTarget = 0;
-          cauldron.userData.liquidMat.color.setHex(0xb8862f);
-          cauldron.userData.liquidMat.emissive.setHex(0x7c5718);
-          cauldron.userData.glowLight.color.setHex(0xffd273);
-          cauldron.userData.glowLight.intensity = 2.5;
+          spawnParticles('moon_salt');
+          coldMistTarget = 0.1;
+          setLiquidReaction(3, 0x215896, 0x7ac8ff, 0x7cc8ff, 24);
           runeRevealProgress = 0.08;
           runeReadyToInspect = true;
+          wrongCountInRound = 0;
           if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+          const pool = lines.successPool || [lines.success];
+          const winLine = pool[0];
           return {
             ok: true,
             step: 3,
             completed: true,
+            potionCrafted: true,
             runeReady: true,
-            professorLine: cfg.lines.success,
-            message: '三步配药全部正确！锅底秘文正在显现，你也可以随时点击「再次挑战」。'
+            professorLine: winLine,
+            message: '月盐溶解，细小蓝色光点浮起——你得到了「显影药水」！任务更新：前往林中小屋。'
           };
         }
       }
 
-      // 实际倒错：坩埚冒出一团烟 + 约 1 秒近景俯身突脸演出（或减少动态效果下原地训话）
+      // 倒错处理：首次失误播放完整拍桌近景；同一轮重复犯错则教授留在原位给出针对当前步骤的提示
+      wrongCountInRound += 1;
       spawnParticles('smoke');
-      cauldron.userData.glowLight.color.setHex(0x7a8594);
-      cauldron.userData.glowLight.intensity = 1.25;
+      setLiquidReaction(4, 0x4b2a54, 0x7db348, 0x9d74b0, 14);
       if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPotionErr();
 
-      const reduced = Boolean(cb.reducedMotion);
+      const stepHints = questData.stepHints || [];
+      const repeatHintOnly = wrongCountInRound > 1 && cb.forceFullScare !== true;
+      if (repeatHintOnly) {
+        const hintLine = stepHints[brewStep] || '看清楚配方板，再动手。';
+        resetBrewing();
+        return {
+          ok: false,
+          scareTriggered: false,
+          repeatHint: true,
+          step: 0,
+          professorLine: hintLine,
+          message: '坩埚冒出异常浓烟，本轮已重置。' + hintLine
+        };
+      }
+
+      const reduced = Boolean(cb.reducedMotion) || cb.scareEnabled === false;
       scareState.active = true;
       scareState.elapsed = 0;
-      scareState.duration = (cfg.scareDurationMs || 1050) / 1000;
       scareState.reducedMotion = reduced;
+      scareState.shakeScale = typeof cb.shakeIntensity === 'number' ? Math.max(0, Math.min(1.5, cb.shakeIntensity)) : 1.0;
+      scareState.slamFired = false;
+      scareState.speechStarted = false;
+      scareState.voiceEl = null;
+      scareState.shakeOffsetY = 0;
+      scareState.lastPalmContactAt = null;
+      scareState.lastShakeStartAt = null;
+      scareState.lastSlamSoundAt = null;
+      scareState.lastSyllable = '';
+      scareState.spokenLine = lines.wrongPour;
       scareState.onComplete = typeof cb.onScareComplete === 'function' ? cb.onScareComplete : null;
+      scareState.onSpeechStart = typeof cb.onSpeechStart === 'function' ? cb.onSpeechStart : null;
 
       if (!reduced) {
-        professorFaceLight.intensity = 1.15;
-        playProfessorAnim('leanIn', true);
+        professorFaceKey.intensity = 18;
       }
 
       return {
@@ -510,7 +659,7 @@
         scareTriggered: true,
         reducedMotion: reduced,
         step: brewStep,
-        professorLine: cfg.lines.wrongPour,
+        professorLine: scareState.spokenLine,
         message: '坩埚冒出一团灰烟……'
       };
     }
@@ -521,66 +670,162 @@
       const P = window.HogwartsApp.DATA.POTION_DATA;
       const isNew = window.HogwartsApp.State.setClue('potions', P.clueText);
       if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playChime();
-      if (isNew) {
-        window.HogwartsApp.pulseHandbook('锅底秘文已记入入学手册！');
-      }
+      if (isNew) window.HogwartsApp.pulseHandbook('锅底秘文已记入入学手册！');
       return true;
     }
 
-    function updateScareCamera(progress) {
-      const off = cfg.scareCameraOffset || { forward: 0.92, height: 1.62, lookHeight: 1.56 };
-      // 前 18% 快速贴近至安全近景距 0.92m，后续稳定定格，无剧烈晃动与穿模
-      const ease = Math.min(1, progress / 0.18);
-      const smooth = 1 - Math.pow(1 - ease, 3);
-      const dist = 1.24 - (1.24 - off.forward) * smooth;
+    function updateScareCamera(seqTime, aspect) {
+      const off = cfg.scareCameraOffset || { forward: 0.94, height: 1.59, lookHeight: 1.55, desktopFov: 41, portraitFov: 50 };
+      const isPortrait = aspect < 0.85;
+      scareCamera.fov = isPortrait ? (off.portraitFov || 50) : (off.desktopFov || 41);
+      scareCamera.aspect = aspect;
+      scareCamera.updateProjectionMatrix();
 
-      const localCam = new THREE.Vector3(0, off.height, dist);
-      const localLook = new THREE.Vector3(0, off.lookHeight, 0.08);
+      const approachU = Math.max(0, Math.min(1, (seqTime - 0.15) / 0.55));
+      const smooth = 1 - Math.pow(1 - approachU, 3);
+      const dist = 1.38 - (1.38 - off.forward) * smooth;
+
+      let shakeY = 0;
+      if (seqTime >= seqCfg.palmContactTime && seqTime < seqCfg.palmContactTime + seqCfg.shakeDuration) {
+        const su = (seqTime - seqCfg.palmContactTime) / seqCfg.shakeDuration;
+        const amp = (isMobile ? 0.018 : 0.032) * scareState.shakeScale;
+        shakeY = -Math.sin(su * Math.PI * 2.2) * Math.exp(-su * 3.8) * amp;
+      }
+      scareState.shakeOffsetY = shakeY;
+
+      const localCam = new THREE.Vector3(0, off.height + shakeY, dist);
+      const localLook = new THREE.Vector3(0, (isPortrait ? off.lookHeight - 0.04 : off.lookHeight) + shakeY * 0.4, 0.10);
       professorRig.updateMatrixWorld(true);
       scareCamera.position.copy(localCam.applyMatrix4(professorRig.matrixWorld));
       scareCamera.lookAt(localLook.applyMatrix4(professorRig.matrixWorld));
     }
 
-    function update(dt, elapsed, camera, keys, reducedMotion) {
+    function update(dt, elapsed, camera, keys, reducedMotion, joyVec) {
       let promptItem = null;
       let approachLine = null;
 
-      // 1. 突脸演出状态更新（期间锁定移动与重复倒入，不移动玩家实体）
+      if (cauldron.userData.liquidUniforms) {
+        cauldron.userData.liquidUniforms.uTime.value = elapsed;
+      }
+
       if (scareState.active) {
         scareState.elapsed += dt;
-        const p = Math.min(1, scareState.elapsed / scareState.duration);
+        const t = scareState.elapsed;
 
-        if (professorMixer) {
-          professorMixer.update(dt);
-        } else if (!scareState.reducedMotion && spineNode && headNode) {
-          const leanCurve = p < 0.25 ? (p / 0.25) : (p > 0.85 ? (1 - p) / 0.15 : 1);
-          spineNode.rotation.x = 0.22 * leanCurve;
-          headNode.rotation.x = -0.14 * leanCurve;
-          headNode.rotation.y = 0;
+        if (!scareState.reducedMotion) {
+          const stepIn = Math.max(0, Math.min(1, t / 0.48));
+          const stepOut = t >= seqCfg.withdrawStart
+            ? Math.max(0, Math.min(1, (t - seqCfg.withdrawStart) / Math.max(0.1, seqCfg.totalDuration - seqCfg.withdrawStart)))
+            : 0;
+          const standWeight = stepIn * (1 - stepOut);
+
+          professorRig.position.set(
+            placement.x + (-1.08 - placement.x) * standWeight,
+            0,
+            placement.z + (-1.28 - placement.z) * standWeight
+          );
+          professorRig.rotation.y = placement.rotationY + (0.0 - placement.rotationY) * standWeight;
+        }
+
+        if (t < seqCfg.glanceEnd) {
+          const gu = t / seqCfg.glanceEnd;
+          const lookDown = gu < 0.55 ? Math.sin((gu / 0.55) * Math.PI) : 0;
+          headNode.rotation.set(0.22 * lookDown, -0.18 * lookDown, 0);
+          spineNode.rotation.set(0.05 * lookDown, 0, 0);
+          setRightArm(0, 0, 0, 0);
+          applyFace({ jaw: 0, lipPress: 0.35, brow: 0.35 + gu * 0.3, gazeX: 0, gazeY: -0.22 * lookDown, hairSwayX: 0.06 * lookDown });
+        } else if (t < seqCfg.palmContactTime) {
+          const ru = (t - seqCfg.glanceEnd) / (seqCfg.palmContactTime - seqCfg.glanceEnd);
+          const raise = Math.sin(ru * Math.PI * 0.65);
+          const slamDown = ru > 0.65 ? (ru - 0.65) / 0.35 : 0;
+          const shoulderX = -0.95 * raise + 0.42 * slamDown;
+          const elbowX = -0.65 * raise + 0.55 * slamDown;
+          setRightArm(shoulderX, 0.08, elbowX, -0.35 * slamDown);
+          spineNode.rotation.set(0.06 + 0.12 * slamDown, 0, 0);
+          headNode.rotation.set(-0.08 * slamDown, 0, 0);
+          applyFace({ jaw: 0, lipPress: 0.45, brow: 0.72, gazeX: 0, gazeY: 0, hairSwayX: 0.14 * slamDown });
+        } else if (t < seqCfg.withdrawStart) {
+          if (!scareState.slamFired) {
+            scareState.slamFired = true;
+            scareState.lastPalmContactAt = t;
+            scareState.lastSlamSoundAt = t;
+            scareState.lastShakeStartAt = t;
+            bottleRattleTimer = 0.28;
+            if (window.HogwartsApp.Sound) {
+              window.HogwartsApp.Sound.playTableSlam();
+              window.HogwartsApp.Sound.playBottleRattle();
+              if (window.HogwartsApp.Sound.duckAmbient) window.HogwartsApp.Sound.duckAmbient(true);
+            }
+          }
+
+          const impactDamp = Math.exp(-(t - seqCfg.palmContactTime) * 14);
+          const leanU = Math.min(1, (t - seqCfg.palmContactTime) / 0.22);
+          const leanAmt = scareState.reducedMotion ? 0.06 : (0.18 + 0.06 * leanU);
+          spineNode.rotation.set(leanAmt + impactDamp * 0.03, 0, 0);
+          headNode.rotation.set(-leanAmt * 0.65, 0, 0);
+          setRightArm(-0.52 - leanAmt * 0.4, 0.06, -0.14, 0.66 + leanAmt * 0.35);
+
+          if (t >= seqCfg.speechStart) {
+            if (!scareState.speechStarted) {
+              scareState.speechStarted = true;
+              if (window.HogwartsApp.Sound && cfg.audio && cfg.audio.wrongPourUrl) {
+                scareState.voiceEl = window.HogwartsApp.Sound.playVoiceClip(cfg.audio.wrongPourUrl);
+              }
+              if (scareState.onSpeechStart) scareState.onSpeechStart(scareState.spokenLine);
+            }
+
+            let speechT = t - seqCfg.speechStart;
+            if (scareState.voiceEl && !scareState.voiceEl.paused && scareState.voiceEl.currentTime > 0) {
+              speechT = scareState.voiceEl.currentTime;
+            }
+            const vis = sampleLipSync(cfg.lipSyncTimeline, speechT);
+            scareState.lastSyllable = vis.syl || '';
+            applyFace({
+              jaw: vis.jaw,
+              lipSpread: vis.lipSpread,
+              lipPucker: vis.lipPucker,
+              lipPress: vis.lipPress,
+              brow: vis.brow,
+              blink: 0,
+              gazeX: 0,
+              gazeY: 0,
+              hairSwayX: leanAmt * 0.55 + impactDamp * 0.08
+            });
+          } else {
+            applyFace({ jaw: 0, lipPress: 0.4, brow: 0.78, gazeX: 0, gazeY: 0, hairSwayX: leanAmt * 0.6 + impactDamp * 0.12 });
+          }
+        } else {
+          const wu = Math.min(1, (t - seqCfg.withdrawStart) / Math.max(0.1, seqCfg.totalDuration - seqCfg.withdrawStart));
+          const inv = 1 - wu;
+          spineNode.rotation.set(0.22 * inv, 0, 0);
+          headNode.rotation.set(-0.14 * inv, 0, 0);
+          setRightArm(-0.52 * inv, 0.06 * inv, -0.14 * inv, 0.66 * inv);
+          applyFace({ jaw: 0, lipPress: 0.3 * inv, brow: 0.65 * inv + 0.15, gazeX: 0, gazeY: 0, hairSwayX: 0.1 * inv });
         }
 
         if (!scareState.reducedMotion) {
-          scareCamera.aspect = camera.aspect;
-          scareCamera.updateProjectionMatrix();
-          updateScareCamera(p);
+          updateScareCamera(t, camera.aspect);
         }
 
-        if (scareState.elapsed >= scareState.duration) {
+        if (t >= seqCfg.totalDuration) {
           const doneCb = scareState.onComplete;
           scareState.active = false;
           scareState.elapsed = 0;
+          scareState.shakeOffsetY = 0;
           scareState.onComplete = null;
-          professorFaceLight.intensity = 0.55;
-          if (spineNode) spineNode.rotation.set(0, 0, 0);
-          if (headNode) headNode.rotation.set(0, 0, 0);
-          playProfessorAnim('idle', false);
+          scareState.onSpeechStart = null;
+          if (window.HogwartsApp.Sound) {
+            if (window.HogwartsApp.Sound.stopVoiceClip) window.HogwartsApp.Sound.stopVoiceClip();
+            if (window.HogwartsApp.Sound.duckAmbient) window.HogwartsApp.Sound.duckAmbient(false);
+          }
+          resetProfessorPose();
           resetBrewing();
-          if (doneCb) doneCb(cfg.lines.retryPrompt);
+          if (doneCb) doneCb(lines.retryPrompt);
         }
       } else {
-        // 2. 非演出态：教室自由行走或工作台近景镜头
         if (cameraMode === 'explore') {
-          const speed = 2.9;
+          const sprint = keys && (keys.ShiftLeft || keys.ShiftRight) ? 1.45 : 1.0;
+          const speed = 2.9 * sprint;
           const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
           const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
           const moveVec = new THREE.Vector3();
@@ -590,9 +835,15 @@
           if (keys && (keys.KeyD || keys.ArrowRight)) moveVec.add(right);
           if (keys && (keys.KeyA || keys.ArrowLeft)) moveVec.sub(right);
 
+          if (joyVec && (Math.abs(joyVec.x) > 0.04 || Math.abs(joyVec.y) > 0.04)) {
+            moveVec.add(right.clone().multiplyScalar(joyVec.x));
+            moveVec.add(forward.clone().multiplyScalar(-joyVec.y));
+          }
+
           if (moveVec.lengthSq() > 0.001) {
             player.target = null;
-            moveVec.normalize().multiplyScalar(speed * dt);
+            if (moveVec.length() > 1) moveVec.normalize();
+            moveVec.multiplyScalar(speed * dt);
             const nx = player.pos.x + moveVec.x;
             const nz = player.pos.z + moveVec.z;
             if (canStandAt(nx, player.pos.z)) player.pos.x = nx;
@@ -613,17 +864,29 @@
             }
           }
 
+          // 轻量跳跃物理（Space 或手机跳跃键）
+          if (player.pos.y > 1.65 || player.velY > 0) {
+            player.velY -= 12.5 * dt;
+            player.pos.y += player.velY * dt;
+            if (player.pos.y <= 1.65) {
+              player.pos.y = 1.65;
+              player.velY = 0;
+            }
+          }
+
           camera.position.lerp(player.pos, Math.min(1, dt * 10));
           camera.rotation.order = 'YXZ';
           camera.rotation.y = player.yaw;
           camera.rotation.x = player.pitch;
 
-          // 检测靠近操作台或出口门洞
           const distBench = Math.hypot(player.pos.x - 0, player.pos.z - 0.55);
           const distDoor = Math.hypot(player.pos.x - 0, player.pos.z - 4.15);
+          const distProf = Math.hypot(player.pos.x - professorRig.position.x, player.pos.z - professorRig.position.z);
           if (distDoor < 1.35) {
-            promptItem = { action: 'exit_corridor', label: '走出地窖门（返回走廊）' };
-          } else if (distBench < 1.85) {
+            promptItem = { action: 'exit_corridor', label: '走出地窖门' };
+          } else if (distProf < 2.25) {
+            promptItem = { action: 'talk_professor', label: '与魔药教授交谈' };
+          } else if (distBench < 1.9) {
             promptItem = { action: 'enter_workbench', label: '靠近操作台配药' };
           }
         } else {
@@ -632,45 +895,76 @@
           camera.lookAt(0, 1.34, -0.42);
         }
 
-        // 3. 教授常态待机与靠近转头看向玩家
-        const refX = cameraMode === 'workbench' ? 0 : player.pos.x;
-        const refZ = cameraMode === 'workbench' ? 1.05 : player.pos.z;
+        // 教授常态呼吸、随机眨眼与智能视线追踪（选瓶看瓶、倾倒看锅、靠近先转眼再转头）
+        const refX = cameraMode === 'workbench' ? (selectedIngredientId ? -0.78 : 0) : player.pos.x;
+        const refZ = cameraMode === 'workbench' ? (selectedIngredientId ? -0.26 : 1.05) : player.pos.z;
         const distToProf = Math.hypot(refX - professorRig.position.x, refZ - professorRig.position.z);
 
         let targetHeadYaw = 0;
-        if (distToProf <= (cfg.approachDistance || 4.3)) {
+        let gazeX = 0;
+        if (distToProf <= (cfg.approachDistance || 4.5)) {
           const angleWorld = Math.atan2(refX - professorRig.position.x, refZ - professorRig.position.z);
           let rel = angleWorld - professorRig.rotation.y;
           while (rel > Math.PI) rel -= Math.PI * 2;
           while (rel < -Math.PI) rel += Math.PI * 2;
           targetHeadYaw = Math.max(-0.62, Math.min(0.62, rel));
+          gazeX = Math.max(-0.30, Math.min(0.30, rel * 0.48));
 
           if (!hasGreetedPlayer) {
             hasGreetedPlayer = true;
-            approachLine = cfg.lines.approach;
+            approachLine = lines.approach;
           }
         }
 
-        if (professorMixer) {
-          professorMixer.update(dt);
+        prevHeadYaw = currentHeadYaw;
+        currentHeadYaw += (targetHeadYaw - currentHeadYaw) * Math.min(1, dt * 4.2);
+        headNode.rotation.y = currentHeadYaw;
+        const hairLagZ = (prevHeadYaw - currentHeadYaw) * 2.5;
+        if (!reducedMotion) {
+          spineNode.position.y = 1.0 + Math.sin(elapsed * 1.85) * 0.008;
         }
-        currentHeadYaw += (targetHeadYaw - currentHeadYaw) * Math.min(1, dt * 4.5);
-        if (headNode) {
-          headNode.rotation.y = currentHeadYaw;
+
+        blinkTimer -= dt;
+        let blinkVal = 0;
+        if (blinkTimer <= 0) {
+          const bp = -blinkTimer / 0.14;
+          if (bp >= 1) {
+            blinkTimer = 3.0 + ((elapsed * 1.7) % 1.8);
+          } else {
+            blinkVal = Math.sin(bp * Math.PI);
+          }
         }
-        if (!professorMixer && spineNode && !reducedMotion) {
-          spineNode.position.y = 1.0 + Math.sin(elapsed * 1.9) * 0.008;
-        }
+        applyFace({ jaw: 0, lipPress: 0.2, brow: 0.18, blink: blinkVal, gazeX: gazeX, gazeY: activePour ? -0.18 : 0, hairSwayZ: hairLagZ });
       }
 
-      // 4. 选中药瓶微浮提示（未倾倒时）
-      if (!activePour && selectedIngredientId && bench.userData.bottles[selectedIngredientId]) {
+      // 桌面药瓶受拍桌震动轻颤
+      if (bottleRattleTimer > 0) {
+        bottleRattleTimer = Math.max(0, bottleRattleTimer - dt);
+        const bottles = bench.userData.bottles || {};
+        const rattleAmp = (bottleRattleTimer / 0.28) * 0.012;
+        Object.keys(bottles).forEach(function (id, idx) {
+          const b = bottles[id];
+          if (!b || (activePour && activePour.bottle === b)) return;
+          if (bottleRattleTimer === 0) {
+            b.position.copy(b.userData.homePos);
+            b.rotation.set(0, 0, 0);
+          } else {
+            const ph = elapsed * 58 + idx * 1.7;
+            b.position.x = b.userData.homePos.x + Math.sin(ph) * rattleAmp * 0.5;
+            b.position.y = b.userData.homePos.y + Math.abs(Math.cos(ph)) * rattleAmp;
+            b.rotation.z = Math.sin(ph) * 0.06 * (bottleRattleTimer / 0.28);
+          }
+        });
+      }
+
+      // 选中药瓶微浮
+      if (!activePour && !scareState.active && selectedIngredientId && bench.userData.bottles[selectedIngredientId]) {
         const sb = bench.userData.bottles[selectedIngredientId];
         const bob = reducedMotion ? 0 : Math.sin(elapsed * 4.5) * 0.014;
         sb.position.y = sb.userData.homePos.y + 0.13 + bob;
       }
 
-      // 5. 药瓶倾倒动画
+      // 药瓶倾倒弧线
       if (activePour) {
         activePour.elapsed += dt;
         const p = Math.min(1, activePour.elapsed / activePour.duration);
@@ -685,7 +979,7 @@
         }
       }
 
-      // 6. 冷雾 / 蓝纹 / 秘文 / 粒子
+      // 冷雾 / 波纹 / 秘文 / 粒子
       const cm = cauldron.userData.coldMistMat;
       cm.opacity += (coldMistTarget - cm.opacity) * Math.min(1, dt * 2.5);
       cauldron.userData.coldMist.position.y = 0.68 - cm.opacity * 0.12;
@@ -696,7 +990,7 @@
           const cycle = ((elapsed * 0.9 + idx * 0.33) % 1);
           const scale = 0.8 + cycle * 4.2;
           ring.scale.set(scale, scale, 1);
-          ring.material.opacity = (1 - cycle) * 0.85 * Math.min(1, rippleTimer);
+          ring.material.opacity = (1 - cycle) * 0.88 * Math.min(1, rippleTimer);
         });
       } else {
         cauldron.userData.rippleRings.forEach(function (r) { r.material.opacity = 0; });
@@ -704,7 +998,7 @@
 
       if (runeReadyToInspect && runeRevealProgress < 1) {
         runeRevealProgress = Math.min(1, runeRevealProgress + dt * (reducedMotion ? 1.5 : 0.45));
-        cauldron.userData.runeMat.opacity = runeRevealProgress * 0.96;
+        cauldron.userData.runeMat.opacity = runeRevealProgress * 0.94;
         const s = 0.72 + runeRevealProgress * 0.28;
         cauldron.userData.runePlane.scale.set(s, s, 1);
       }
@@ -715,12 +1009,7 @@
         const v = pVelocities[i];
         if (v.life > 0) {
           v.life -= dt;
-          posAttr.setXYZ(
-            i,
-            posAttr.getX(i) + v.vx * dt,
-            posAttr.getY(i) + v.vy * dt,
-            posAttr.getZ(i) + v.vz * dt
-          );
+          posAttr.setXYZ(i, posAttr.getX(i) + v.vx * dt, posAttr.getY(i) + v.vy * dt, posAttr.getZ(i) + v.vz * dt);
           anyAlive = true;
         } else {
           posAttr.setY(i, -10);
@@ -728,9 +1017,11 @@
       }
       if (anyAlive) posAttr.needsUpdate = true;
 
+      // 多光源非同步自然摇曳
       if (!reducedMotion) {
-        sconceLeft.intensity = 1.3 + Math.sin(elapsed * 3.1) * 0.08;
-        sconceRight.intensity = 1.3 + Math.cos(elapsed * 2.7) * 0.08;
+        sconceLeft.intensity = 18.5 + Math.sin(elapsed * 3.1) * 1.4 + Math.cos(elapsed * 7.3) * 0.6;
+        sconceRight.intensity = 18.5 + Math.cos(elapsed * 2.6 + 1.1) * 1.4 + Math.sin(elapsed * 6.4) * 0.6;
+        fireplaceLight.intensity = 25.0 + Math.sin(elapsed * 5.2) * 2.8 + Math.sin(elapsed * 11.3) * 1.2;
       }
 
       return {
@@ -738,7 +1029,15 @@
         approachLine: approachLine,
         useScareCamera: scareState.active && !scareState.reducedMotion,
         scareCamera: scareCamera,
-        scareActive: scareState.active
+        scareActive: scareState.active,
+        scareDebug: {
+          palmContactAt: scareState.lastPalmContactAt,
+          slamSoundAt: scareState.lastSlamSoundAt,
+          shakeStartAt: scareState.lastShakeStartAt,
+          shakeOffsetY: scareState.shakeOffsetY,
+          syllable: scareState.lastSyllable,
+          glbLoaded: glbLoaded
+        }
       };
     }
 
@@ -750,6 +1049,11 @@
       cauldron: cauldron,
       walkableMeshes: walkableMeshes,
       player: player,
+      jump: function () {
+        if (cameraMode === 'explore' && !scareState.active && player.pos.y <= 1.66) {
+          player.velY = 4.2;
+        }
+      },
       setMoveTarget: function (pt) {
         if (scareState.active) return;
         const clampedX = Math.max(-3.95, Math.min(3.95, pt.x));
@@ -762,6 +1066,7 @@
         player.pos.set(0, 1.65, 3.35);
         player.yaw = 0;
         player.pitch = -0.05;
+        player.velY = 0;
         player.target = null;
         hasGreetedPlayer = false;
       },
@@ -774,6 +1079,11 @@
         if (scareState.active) return;
         player.yaw += dyaw;
         player.pitch = Math.max(-0.55, Math.min(0.45, player.pitch + dpitch));
+      },
+      setAmbientBoost: function (mult) {
+        const m = Math.max(0.6, Math.min(1.8, Number(mult) || 1.0));
+        hemi.intensity = 1.25 * m;
+        ambient.intensity = 0.45 * m;
       },
       selectIngredient: selectIngredient,
       pourSelected: pourSelected,
@@ -788,7 +1098,8 @@
           runeReady: runeReadyToInspect,
           runeInspected: runeInspected,
           scareActive: scareState.active,
-          professorModelSource: professorModelSource
+          wrongCountInRound: wrongCountInRound,
+          glbLoaded: glbLoaded
         };
       },
       update: update
@@ -796,6 +1107,7 @@
   }
 
   window.HogwartsApp.ScenePotions = {
-    create: createPotionsScene
+    create: createPotionsScene,
+    sampleLipSync: sampleLipSync
   };
 })();

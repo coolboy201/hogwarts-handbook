@@ -1,5 +1,5 @@
 /* ============================================================
-   js/three/engine.js — Three.js 3D 渲染引擎、镜头调度、输入控制与安全清理
+   js/three/engine.js — Three.js r160 渲染引擎、PMREM环境贴图、四场景调度与双指触控
    ============================================================ */
 (function () {
   window.HogwartsApp = window.HogwartsApp || {};
@@ -14,26 +14,80 @@
     }
   }
 
+  function isTouchCapable() {
+    return Boolean(
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
+      window.innerWidth <= 820
+    );
+  }
+
+  function buildCastleEnvMap(THREE, renderer) {
+    if (!THREE.PMREMGenerator) return null;
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x1f2b3a);
+      const topPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 10),
+        new THREE.MeshBasicMaterial({ color: 0x8db4e0, side: THREE.DoubleSide })
+      );
+      topPanel.position.set(0, 5, 0);
+      topPanel.rotation.x = Math.PI / 2;
+      envScene.add(topPanel);
+
+      const warmL = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 4),
+        new THREE.MeshBasicMaterial({ color: 0xffc675, side: THREE.DoubleSide })
+      );
+      warmL.position.set(-5, 1.5, 0);
+      warmL.rotation.y = Math.PI / 2;
+      envScene.add(warmL);
+
+      const warmR = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 4),
+        new THREE.MeshBasicMaterial({ color: 0xf5ba68, side: THREE.DoubleSide })
+      );
+      warmR.position.set(5, 1.5, 0);
+      warmR.rotation.y = -Math.PI / 2;
+      envScene.add(warmR);
+
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    } catch (e) {
+      return null;
+    }
+  }
+
   const Engine3D = {
     available: false,
     renderer: null,
     camera: null,
     canvasEl: null,
-    activeSceneName: null, // 'lake' | 'corridor' | 'potions'
+    envMap: null,
+    activeSceneName: null, // 'lake' | 'corridor' | 'potions' | 'forest'
     scenes: {},
     paused: false,
+    quality: 'high', // 'low' | 'medium' | 'high' | 'ultra'
+    mouseSensitivity: 1.0,
     rafId: null,
     lastTime: 0,
     elapsed: 0,
     keys: {},
-    isPointerDown: false,
-    pointerDragged: false,
-    pointerStart: { x: 0, y: 0 },
-    lastPointer: { x: 0, y: 0 },
+    joyVec: { x: 0, y: 0 },
+    joystickPointerId: null,
+    joystickOrigin: { x: 0, y: 0 },
+    lookPointerId: null,
+    lookDragged: false,
+    lookStart: { x: 0, y: 0 },
+    lastLook: { x: 0, y: 0 },
     nearestInteractable: null,
     potionsPrompt: null,
+    forestPrompt: null,
     corridorSnapshot: null,
     callbacks: {},
+    lastRequestedScene: null,
 
     init(callbacks) {
       this.callbacks = callbacks || {};
@@ -44,27 +98,88 @@
       const mount = document.getElementById('three-mount');
       if (!mount) return false;
 
-      const isMobile = window.innerWidth <= 820;
-      this.renderer = new THREE.WebGLRenderer({ antialias: !isMobile, alpha: false, powerPreference: 'high-performance' });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      const isMobile = isTouchCapable();
+      const saved = (window.HogwartsApp.State && window.HogwartsApp.State.get()) || {};
+      const savedQuality = saved.quality || 'auto';
+      this.quality = savedQuality === 'auto' ? (isMobile ? 'low' : 'high') : savedQuality;
+
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: this.quality !== 'low' && !isMobile,
+        alpha: false,
+        powerPreference: 'high-performance'
+      });
+      this.renderer.shadowMap.enabled = this.quality !== 'low';
+      if (THREE.PCFSoftShadowMap) this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (THREE.SRGBColorSpace) this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.12;
+      this.renderer.toneMappingExposure = (saved.graphics && saved.graphics.exposure) || 1.45;
+
+      this.applyQuality(this.quality);
+      this.envMap = buildCastleEnvMap(THREE, this.renderer);
 
       mount.innerHTML = '';
       mount.appendChild(this.renderer.domElement);
       this.canvasEl = this.renderer.domElement;
 
-      this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 220);
+      const initFov = (saved.graphics && saved.graphics.fov) || 56;
+      this.mouseSensitivity = (saved.graphics && saved.graphics.sensitivity) || 1.0;
+      this.camera = new THREE.PerspectiveCamera(initFov, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 220);
 
       this.bindEvents();
+      this.bindJoystickEvents();
       this.startLoop();
       return true;
     },
 
-    isAvailable() {
-      return this.available;
+    isAvailable() { return this.available; },
+    isTouchCapable: isTouchCapable,
+
+    applyQuality(mode) {
+      const isMobile = isTouchCapable();
+      const resolved = mode === 'auto' ? (isMobile ? 'low' : 'high') : (mode || 'medium');
+      this.quality = resolved;
+      if (!this.renderer) return;
+      const dpr = window.devicePixelRatio || 1;
+      const cap = resolved === 'low' ? 1.0 : (resolved === 'medium' ? 1.35 : (resolved === 'ultra' ? 2.0 : 1.75));
+      this.renderer.setPixelRatio(Math.min(dpr, cap));
+      this.renderer.shadowMap.enabled = resolved !== 'low';
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    },
+
+    applyGraphicsSettings(gfx) {
+      if (!gfx) return;
+      if (this.renderer && typeof gfx.exposure === 'number') {
+        this.renderer.toneMappingExposure = Math.max(0.8, Math.min(2.2, gfx.exposure));
+      }
+      if (this.camera && typeof gfx.fov === 'number') {
+        this.camera.fov = Math.max(45, Math.min(78, gfx.fov));
+        this.camera.updateProjectionMatrix();
+      }
+      if (typeof gfx.sensitivity === 'number') {
+        this.mouseSensitivity = Math.max(0.4, Math.min(2.2, gfx.sensitivity));
+      }
+      if (this.scenes.potions && this.scenes.potions.setAmbientBoost && typeof gfx.ambientBoost === 'number') {
+        this.scenes.potions.setAmbientBoost(gfx.ambientBoost);
+      }
+    },
+
+    triggerJump() {
+      if (this.paused) return;
+      if (this.activeSceneName === 'potions' && this.scenes.potions && this.scenes.potions.jump) {
+        this.scenes.potions.jump();
+      } else if (this.activeSceneName === 'forest' && this.scenes.forest && this.scenes.forest.jump) {
+        this.scenes.forest.jump();
+      }
+    },
+
+    resetTouchInputs() {
+      this.joyVec.x = 0;
+      this.joyVec.y = 0;
+      this.joystickPointerId = null;
+      this.lookPointerId = null;
+      this.lookDragged = false;
+      const knob = document.getElementById('touch-joystick-knob');
+      if (knob) knob.style.transform = 'translate(0px, 0px)';
     },
 
     cancelPotionsScare() {
@@ -80,38 +195,47 @@
       this.paused = Boolean(flag);
       if (this.paused) {
         this.keys = {};
-        this.isPointerDown = false;
+        this.resetTouchInputs();
         this.cancelPotionsScare();
         if (window.HogwartsApp.Sound) {
           window.HogwartsApp.Sound.setBubbleProximity(0);
+          if (window.HogwartsApp.Sound.setForestZone) window.HogwartsApp.Sound.setForestZone('off', 0);
         }
       }
     },
 
-    showLoading(visible, text, percent) {
+    showLoading(visible, text, percent, allowRetry) {
       const el = document.getElementById('scene-loading-overlay');
       const txt = document.getElementById('scene-loading-text');
       const bar = document.getElementById('scene-loading-bar');
+      const retryBtn = document.getElementById('btn-loading-retry');
       if (!el) return;
       el.hidden = !visible;
       if (txt && text) txt.textContent = text;
       if (bar && typeof percent === 'number') {
         bar.style.width = Math.max(8, Math.min(100, Math.round(percent))) + '%';
       }
+      if (retryBtn) retryBtn.hidden = !allowRetry;
     },
 
     loadScene(name) {
       const THREE = window.THREE;
       if (!this.available) return Promise.resolve(false);
 
+      this.lastRequestedScene = name;
+      this.resetTouchInputs();
       if (this.activeSceneName === 'potions' && name !== 'potions') {
         this.cancelPotionsScare();
+      }
+      if (this.activeSceneName === 'forest' && name !== 'forest' && window.HogwartsApp.Sound && window.HogwartsApp.Sound.setForestZone) {
+        window.HogwartsApp.Sound.setForestZone('off', 0);
       }
 
       const assetMap = {
         lake: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass'],
         corridor: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass', 'portrait_corridor'],
-        potions: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass', 'cauldron_runes']
+        potions: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass', 'cauldron_runes'],
+        forest: ['wet_stone_albedo', 'aged_wood_bench', 'worn_brass']
       };
 
       const self = this;
@@ -123,22 +247,30 @@
         return Promise.resolve(true);
       }
 
-      this.showLoading(true, '正在加载 3D 场景材质与模型……', 12);
+      this.showLoading(true, '正在加载 3D 场景材质与模型……', 12, false);
       return window.HogwartsApp.AssetLoader.loadSceneAssets(THREE, assetMap[name] || [], function (done, total, label) {
         const pct = total > 0 ? (done / total) * 100 : 100;
-        self.showLoading(true, label + '（' + done + '/' + total + '）', pct);
+        self.showLoading(true, label + '（' + done + '/' + total + '）', pct, false);
       }).then(function (textures) {
-        const isMobile = window.innerWidth <= 820;
+        const isMobile = isTouchCapable();
+        const opts = { isMobile: isMobile, quality: self.quality, envMap: self.envMap };
         if (name === 'lake') {
-          self.scenes.lake = window.HogwartsApp.SceneLake.create(THREE, textures, { isMobile: isMobile });
+          self.scenes.lake = window.HogwartsApp.SceneLake.create(THREE, textures, opts);
         } else if (name === 'corridor') {
-          self.scenes.corridor = window.HogwartsApp.SceneCorridor.create(THREE, textures, { isMobile: isMobile });
+          self.scenes.corridor = window.HogwartsApp.SceneCorridor.create(THREE, textures, opts);
         } else if (name === 'potions') {
-          self.scenes.potions = window.HogwartsApp.ScenePotions.create(THREE, textures, { isMobile: isMobile });
+          self.scenes.potions = window.HogwartsApp.ScenePotions.create(THREE, textures, opts);
+          const gfx = window.HogwartsApp.State && window.HogwartsApp.State.get().graphics;
+          if (gfx) self.applyGraphicsSettings(gfx);
+        } else if (name === 'forest') {
+          self.scenes.forest = window.HogwartsApp.SceneForest.create(THREE, textures, opts);
         }
         self.activeSceneName = name;
-        self.showLoading(false);
+        self.showLoading(false, '', 100, false);
         return true;
+      }).catch(function () {
+        self.showLoading(true, '场景资源加载超时，请点击重试。', 100, true);
+        return false;
       });
     },
 
@@ -146,6 +278,59 @@
       if (this.scenes.corridor) {
         this.corridorSnapshot = this.scenes.corridor.getSnapshot();
       }
+    },
+
+    bindJoystickEvents() {
+      const self = this;
+      const zone = document.getElementById('touch-joystick-zone');
+      const knob = document.getElementById('touch-joystick-knob');
+      if (!zone || !knob) return;
+
+      const maxRadius = 42;
+      function updateKnob(clientX, clientY) {
+        const dx = clientX - self.joystickOrigin.x;
+        const dy = clientY - self.joystickOrigin.y;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(maxRadius, dist);
+        const angle = Math.atan2(dy, dx);
+        const ox = Math.cos(angle) * clamped;
+        const oy = Math.sin(angle) * clamped;
+        knob.style.transform = 'translate(' + ox.toFixed(1) + 'px, ' + oy.toFixed(1) + 'px)';
+        self.joyVec.x = ox / maxRadius;
+        self.joyVec.y = oy / maxRadius;
+      }
+
+      zone.addEventListener('pointerdown', function (e) {
+        if (self.paused) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (self.joystickPointerId !== null) return;
+        self.joystickPointerId = e.pointerId;
+        const rect = zone.getBoundingClientRect();
+        self.joystickOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        if (zone.setPointerCapture) {
+          try { zone.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        updateKnob(e.clientX, e.clientY);
+      });
+
+      zone.addEventListener('pointermove', function (e) {
+        if (e.pointerId !== self.joystickPointerId) return;
+        e.preventDefault();
+        updateKnob(e.clientX, e.clientY);
+      });
+
+      function endJoy(e) {
+        if (e.pointerId !== self.joystickPointerId) return;
+        self.joystickPointerId = null;
+        self.joyVec.x = 0;
+        self.joyVec.y = 0;
+        knob.style.transform = 'translate(0px, 0px)';
+      }
+
+      zone.addEventListener('pointerup', endJoy);
+      zone.addEventListener('pointercancel', endJoy);
+      zone.addEventListener('lostpointercapture', endJoy);
     },
 
     bindEvents() {
@@ -159,6 +344,7 @@
 
       window.addEventListener('resize', handleResize);
       window.addEventListener('orientationchange', function () {
+        self.resetTouchInputs();
         self.cancelPotionsScare();
         setTimeout(handleResize, 120);
       });
@@ -166,27 +352,42 @@
       document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
           self.keys = {};
-          self.isPointerDown = false;
+          self.resetTouchInputs();
           self.cancelPotionsScare();
         }
       });
 
       window.addEventListener('blur', function () {
         self.keys = {};
-        self.isPointerDown = false;
+        self.resetTouchInputs();
       });
+
+      const retryBtn = document.getElementById('btn-loading-retry');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', function () {
+          if (self.lastRequestedScene) self.loadScene(self.lastRequestedScene);
+        });
+      }
 
       window.addEventListener('keydown', function (e) {
         self.keys[e.code] = true;
         if (self.paused) return;
 
-        // 走廊按 E 触发当前靠近的交互
+        if (e.code === 'Space') {
+          self.triggerJump();
+          return;
+        }
+
         if (e.code === 'KeyE' && self.activeSceneName === 'corridor' && self.nearestInteractable) {
           self.triggerCorridorInteractable(self.nearestInteractable);
           return;
         }
 
-        // 魔药教室按键：探索态 E 靠近操作台或出门；工作台态 1-5 选瓶，E 倒入坩埚
+        if (e.code === 'KeyE' && self.activeSceneName === 'forest' && self.forestPrompt && self.callbacks.onForestAction) {
+          self.callbacks.onForestAction(self.forestPrompt.action);
+          return;
+        }
+
         if (self.activeSceneName === 'potions' && self.scenes.potions) {
           const pot = self.scenes.potions;
           const st = pot.getBrewStatus();
@@ -199,7 +400,8 @@
           } else {
             const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
             if (idx !== -1 && self.callbacks.onPotionSelectIngredient) {
-              const ing = window.HogwartsApp.DATA.POTION_DATA.ingredients[idx];
+              const list = window.HogwartsApp.DATA.MIST_QUEST_DATA.ingredients;
+              const ing = list[idx];
               if (ing) self.callbacks.onPotionSelectIngredient(ing.id);
               return;
             }
@@ -217,10 +419,12 @@
       const canvas = this.canvasEl;
       canvas.addEventListener('pointerdown', function (e) {
         if (self.paused) return;
-        self.isPointerDown = true;
-        self.pointerDragged = false;
-        self.pointerStart = { x: e.clientX, y: e.clientY };
-        self.lastPointer = { x: e.clientX, y: e.clientY };
+        if (e.pointerId === self.joystickPointerId) return;
+        if (self.lookPointerId !== null) return;
+        self.lookPointerId = e.pointerId;
+        self.lookDragged = false;
+        self.lookStart = { x: e.clientX, y: e.clientY };
+        self.lastLook = { x: e.clientX, y: e.clientY };
       });
 
       window.addEventListener('pointermove', function (e) {
@@ -231,29 +435,37 @@
           self.scenes.lake.setPointerParallax(nx, ny);
         }
 
-        if (!self.isPointerDown) return;
-        const dx = e.clientX - self.lastPointer.x;
-        const dy = e.clientY - self.lastPointer.y;
-        self.lastPointer = { x: e.clientX, y: e.clientY };
-        if (Math.hypot(e.clientX - self.pointerStart.x, e.clientY - self.pointerStart.y) > 6) {
-          self.pointerDragged = true;
+        if (e.pointerId !== self.lookPointerId) return;
+        const dx = e.clientX - self.lastLook.x;
+        const dy = e.clientY - self.lastLook.y;
+        self.lastLook = { x: e.clientX, y: e.clientY };
+        if (Math.hypot(e.clientX - self.lookStart.x, e.clientY - self.lookStart.y) > 6) {
+          self.lookDragged = true;
         }
 
+        const sens = self.mouseSensitivity || 1.0;
         if (self.activeSceneName === 'corridor' && self.scenes.corridor) {
           const p = self.scenes.corridor.player;
-          p.yaw -= dx * 0.0042;
-          p.pitch = Math.max(-0.55, Math.min(0.45, p.pitch - dy * 0.0036));
+          p.yaw -= dx * 0.0044 * sens;
+          p.pitch = Math.max(-0.55, Math.min(0.45, p.pitch - dy * 0.0038 * sens));
         } else if (self.activeSceneName === 'potions' && self.scenes.potions && self.scenes.potions.getCameraMode() === 'explore') {
-          self.scenes.potions.adjustExploreLook(-dx * 0.004, -dy * 0.0035);
+          self.scenes.potions.adjustExploreLook(-dx * 0.0042 * sens, -dy * 0.0036 * sens);
+        } else if (self.activeSceneName === 'forest' && self.scenes.forest) {
+          self.scenes.forest.adjustLook(-dx * 0.0044 * sens, -dy * 0.0038 * sens);
         }
       });
 
-      window.addEventListener('pointerup', function (e) {
-        if (!self.isPointerDown) return;
-        self.isPointerDown = false;
-        if (self.paused || self.pointerDragged) return;
+      function endLook(e) {
+        if (e.pointerId !== self.lookPointerId) return;
+        const wasDragged = self.lookDragged;
+        self.lookPointerId = null;
+        self.lookDragged = false;
+        if (self.paused || wasDragged || e.type === 'pointercancel') return;
         self.handleCanvasClick(e.clientX, e.clientY);
-      });
+      }
+
+      window.addEventListener('pointerup', endLook);
+      window.addEventListener('pointercancel', endLook);
     },
 
     handleCanvasClick(clientX, clientY) {
@@ -269,9 +481,10 @@
 
       if (this.activeSceneName === 'corridor' && this.scenes.corridor) {
         const hits = raycaster.intersectObjects(this.scenes.corridor.walkableMeshes, false);
-        if (hits.length > 0) {
-          this.scenes.corridor.setMoveTarget(hits[0].point);
-        }
+        if (hits.length > 0) this.scenes.corridor.setMoveTarget(hits[0].point);
+      } else if (this.activeSceneName === 'forest' && this.scenes.forest) {
+        const hits = raycaster.intersectObjects(this.scenes.forest.walkableMeshes, false);
+        if (hits.length > 0) this.scenes.forest.setMoveTarget(hits[0].point);
       } else if (this.activeSceneName === 'potions' && this.scenes.potions) {
         const pot = this.scenes.potions;
         if (pot.getBrewStatus().scareActive) return;
@@ -283,13 +496,10 @@
             return;
           }
           const floorHits = raycaster.intersectObjects(pot.walkableMeshes || [], false);
-          if (floorHits.length > 0) {
-            pot.setMoveTarget(floorHits[0].point);
-          }
+          if (floorHits.length > 0) pot.setMoveTarget(floorHits[0].point);
           return;
         }
 
-        // 工作台近景模式：点 3D 药瓶选中；点坩埚执行「倒入」（或秘文已显时观察秘文）
         const hits = raycaster.intersectObjects([pot.bench, pot.cauldron], true);
         for (let i = 0; i < hits.length; i++) {
           let obj = hits[i].object;
@@ -345,14 +555,14 @@
           active.update(dt, self.elapsed, self.camera, reducedMotion);
           self.renderer.render(active.scene, self.camera);
         } else if (self.activeSceneName === 'corridor') {
-          const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion);
+          const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion, self.joyVec);
           self.nearestInteractable = info.nearestInteractable;
           if (self.callbacks.onCorridorPrompt) {
             self.callbacks.onCorridorPrompt(info.nearestInteractable, info.bubbleProximity);
           }
           self.renderer.render(active.scene, self.camera);
         } else if (self.activeSceneName === 'potions') {
-          const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion);
+          const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion, self.joyVec);
           self.potionsPrompt = info.promptItem;
           if (info.approachLine && self.callbacks.onProfessorLine) {
             self.callbacks.onProfessorLine(info.approachLine, 4200);
@@ -362,6 +572,13 @@
           }
           const renderCam = info.useScareCamera && info.scareCamera ? info.scareCamera : self.camera;
           self.renderer.render(active.scene, renderCam);
+        } else if (self.activeSceneName === 'forest') {
+          const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion, self.joyVec);
+          self.forestPrompt = info.promptItem;
+          if (self.callbacks.onForestPrompt) {
+            self.callbacks.onForestPrompt(info.promptItem);
+          }
+          self.renderer.render(active.scene, self.camera);
         }
       }
 

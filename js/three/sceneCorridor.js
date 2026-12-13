@@ -7,10 +7,13 @@
   function createCorridorScene(THREE, textures, options) {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x111924);
-    scene.fog = new THREE.FogExp2(0x111924, 0.036);
+    scene.fog = new THREE.FogExp2(0x15202e, 0.022);
+    if (options && options.envMap) scene.environment = options.envMap;
 
-    const hemi = new THREE.HemisphereLight(0x4b627d, 0x161412, 0.58);
+    const hemi = new THREE.HemisphereLight(0xaec8ea, 0x6f5742, 1.15);
     scene.add(hemi);
+    const amb = new THREE.AmbientLight(0xffe8d0, 0.38);
+    scene.add(amb);
 
     const stoneMat = new THREE.MeshStandardMaterial({
       map: textures.wet_stone_albedo || null,
@@ -65,7 +68,7 @@
     scene.add(bollard);
 
     // 码头提灯暖光
-    const dockLight = new THREE.PointLight(0xf3ba5e, 1.9, 13);
+    const dockLight = new THREE.PointLight(0xffc46b, 26, 16, 2);
     dockLight.position.set(2.3, 2.8, 13.8);
     scene.add(dockLight);
 
@@ -141,7 +144,7 @@
     ghSign.position.set(0, 4.65, -8.15);
     scene.add(ghSign);
 
-    const ghLight = new THREE.PointLight(0xffcb72, 2.5, 14);
+    const ghLight = new THREE.PointLight(0xffd07a, 32, 16, 2);
     ghLight.position.set(0, 4.2, -6.5);
     scene.add(ghLight);
 
@@ -165,12 +168,12 @@
     branchSign.position.set(-2.3, 4.25, -3.35);
     scene.add(branchSign);
 
-    const cellarLight = new THREE.PointLight(0x66bfa8, 2.0, 10);
+    const cellarLight = new THREE.PointLight(0x73d4bc, 24, 13, 2);
     cellarLight.position.set(-6.8, 3.5, -1.5);
     scene.add(cellarLight);
 
     // 走廊中段暖壁灯
-    const hallTorch = new THREE.PointLight(0xeab55e, 1.6, 12);
+    const hallTorch = new THREE.PointLight(0xffbe66, 22, 14, 2);
     hallTorch.position.set(2.4, 3.5, 2.2);
     scene.add(hallTorch);
 
@@ -265,6 +268,14 @@
         label: '打开地窖门 · 进入魔药教室',
         type: 'action',
         action: 'enter_potions'
+      },
+      {
+        id: 'forest_gate',
+        pos: new THREE.Vector3(2.0, 0.9, 12.6),
+        radius: 2.6,
+        label: '沿城堡外石路前往禁林（《雾里的蓝光》）',
+        type: 'action',
+        action: 'enter_forest'
       }
     ];
 
@@ -309,8 +320,8 @@
 
     let stepTimer = 0;
 
-    function update(dt, elapsed, camera, keys, reducedMotion) {
-      // 1. WASD 键盘移动
+    function update(dt, elapsed, camera, keys, reducedMotion, joyVec) {
+      // 1. WASD 键盘移动 + 左下角虚拟摇杆移动（共用同一碰撞校验与速度）
       let moveX = 0;
       let moveZ = 0;
       if (keys.KeyW || keys.ArrowUp) moveZ -= 1;
@@ -318,15 +329,22 @@
       if (keys.KeyA || keys.ArrowLeft) moveX -= 1;
       if (keys.KeyD || keys.ArrowRight) moveX += 1;
 
+      if (joyVec && (Math.abs(joyVec.x) > 0.04 || Math.abs(joyVec.y) > 0.04)) {
+        moveX += joyVec.x;
+        moveZ += joyVec.y;
+      }
+
       const speed = 3.6;
       let moved = false;
 
-      if (moveX !== 0 || moveZ !== 0) {
+      if (Math.abs(moveX) > 0.01 || Math.abs(moveZ) > 0.01) {
         player.moveTarget = null;
         targetRing.material.opacity = 0;
         const len = Math.hypot(moveX, moveZ);
-        moveX /= len;
-        moveZ /= len;
+        if (len > 1) {
+          moveX /= len;
+          moveZ /= len;
+        }
         const sin = Math.sin(player.yaw);
         const cos = Math.cos(player.yaw);
         const dx = (moveX * cos + moveZ * sin) * speed * dt;

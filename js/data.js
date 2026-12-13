@@ -498,6 +498,53 @@
     discoveryNote: '【禁林晚间发现 · 走失的提灯】凭借夜雾澄明剂与旧巡查日志的线索，循着三道刻痕旧木桩与三叉银桦寻回走失的黄铜提灯，并在林间空地偶遇一只温和的银灰小兽。'
   };
 
+  /* 原创支线《雾里的蓝光》完整数据（串联魔药教室、教授 NPC 与 3D 禁林） */
+  const MIST_QUEST_DATA = {
+    id: 'blue_light_in_mist',
+    title: '雾里的蓝光',
+    briefLine: '林中小屋的巡林簿受了潮。配一剂显影药水，把还能读出来的那一页带回来。',
+    potionName: '显影药水',
+    recipeLines: [
+      '一、先倒「银露」，在坩埚液面激起一圈清亮波纹。',
+      '二、再加「灰苔液」，待缓慢下沉的绿色纹路铺开。',
+      '三、最后溶入「月盐」，蓝色微光浮起即成显影药水。'
+    ],
+    correctOrder: ['silver_dew', 'grey_moss', 'moon_salt'],
+    ingredients: [
+      { id: 'silver_dew', name: '银露', sub: '清亮银露 · 唤醒墨痕', color: '#cde8ff', tray: true },
+      { id: 'grey_moss', name: '灰苔液', sub: '幽绿苔汁 · 沉淀潮气', color: '#64c48a', tray: true },
+      { id: 'moon_salt', name: '月盐', sub: '细白晶盐 · 显出蓝光', color: '#70b5ff', tray: true },
+      { id: 'wormwood', name: '苦艾根', sub: '苦涩干根 · 会令药液浑浊', color: '#a87ca0', tray: false },
+      { id: 'lake_gravel', name: '黑湖砾石', sub: '潮湿细砂 · 会压熄微光', color: '#64748b', tray: false }
+    ],
+    stepHints: [
+      '第一步该放「银露」。先看清托盘上的标签再倒。',
+      '银露之后应当加入「灰苔液」，让绿色纹路沉下去。',
+      '最后一步只需要「月盐」，不要被旁边多余的瓶子分心。'
+    ],
+    logRevealLines: [
+      '十月廿二 · 雾夜巡林记',
+      '……溪桥东岸石缝潮湿，页角已洇开……',
+      '蓝光停在空心树下。这里埋着最后一枚巡林徽记。'
+    ],
+    logClueShort: '蓝光停在空心树下。这里埋着最后一枚巡林徽记。',
+    loosePageText: '【脱落的巡林记录】「桥边溪石滑腻，昨夜有人提灯在空心树根旁停了半刻，像是藏下了什么铜质物件。」',
+    crestText: '【巡林徽记】一枚氧化发暗的旧黄铜巡林徽记，边缘还沾着湿泥与微弱蓝霜。',
+    turnInLines: {
+      base: '字迹总算保住了。你做得比我预想的稳当，巡林簿我收下了。',
+      withPage: '连溪边脱落的那一页你也找回来了？省了我不少核对的工夫。',
+      withCrest: '空心树下的最后一枚巡林徽记……你倒真把那行字读进去了。',
+      withBoth: '脱落的记录和最后一枚巡林徽记都在这里。难得有新生把一件事查到这种地步。'
+    },
+    objectives: {
+      talk_professor: '前往魔药教室与教授交谈',
+      brew_potion: '按配方配制「显影药水」（银露 → 灰苔液 → 月盐）',
+      go_cabin: '前往禁林深处的林中小屋，显影受潮的巡林簿',
+      return_or_tree: '可顺路查看空心树下的蓝光，或直接回教室交付记录',
+      completed: '《雾里的蓝光》已完成 · 可继续自由探索'
+    }
+  };
+
   window.HogwartsApp.DATA = {
     ZONES,
     HOUSES,
@@ -506,6 +553,7 @@
     SORTING_QUESTIONS,
     TIEBREAKER_QUESTION,
     POTION_DATA,
+    MIST_QUEST_DATA,
     GREENHOUSE_PAGES,
     LIBRARY_LOG,
     FOREST_STORY

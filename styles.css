@@ -2114,9 +2114,368 @@ body.has-webgl .landing-backdrop {
   }
 
   .potions-explore-bar {
-    bottom: 18px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
     flex-wrap: wrap;
     justify-content: center;
     width: calc(100vw - 24px);
+  }
+}
+
+/* ============================================================
+   移动端双拇指触控（左下摇杆 + 右下交互）、安全区与横竖屏适配
+   ============================================================ */
+.loading-retry-btn {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.hud-top-bar {
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  padding-left: calc(16px + env(safe-area-inset-left, 0px));
+  padding-right: calc(16px + env(safe-area-inset-right, 0px));
+}
+
+.crossing-hud {
+  padding-top: calc(20px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(20px + env(safe-area-inset-left, 0px));
+  padding-right: calc(20px + env(safe-area-inset-right, 0px));
+}
+
+.roam-touch-hint {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 68;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 12px 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 24, 37, 0.9);
+  border: 1px solid rgba(202, 161, 87, 0.55);
+  box-shadow: var(--shadow-soft);
+  font-size: 13px;
+  color: var(--paper-100);
+  pointer-events: auto;
+}
+
+.touch-hint-close {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(229, 198, 133, 0.6);
+  background: rgba(202, 161, 87, 0.24);
+  color: var(--brass-300);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.touch-joystick-zone {
+  position: fixed;
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  width: 124px;
+  height: 124px;
+  z-index: 58;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+}
+
+.touch-joystick-base {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(25, 40, 59, 0.36) 0%, rgba(12, 20, 31, 0.58) 100%);
+  border: 1.5px solid rgba(202, 161, 87, 0.48);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), inset 0 0 12px rgba(229, 198, 133, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.touch-joystick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(235, 208, 152, 0.92), rgba(166, 127, 57, 0.85));
+  border: 1.5px solid rgba(255, 244, 218, 0.72);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.48);
+  transition: transform 0.04s linear;
+  pointer-events: none;
+}
+
+.hud-3d .touch-joystick-zone,
+.hud-3d .roam-touch-hint {
+  pointer-events: auto;
+}
+
+/* 弹层与手册保持正常滚动，不被 3D 画布阻止 */
+.modal-backdrop,
+.modal-body,
+.drawer-body {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 触屏或窄屏布局：交互按钮放右下角（>= 48x48），避开左侧摇杆与屏幕中央视野 */
+@media (max-width: 900px), (pointer: coarse) {
+  .corridor-prompt-wrap {
+    left: auto;
+    right: calc(18px + env(safe-area-inset-right, 0px));
+    bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+  }
+
+  .prompt-btn {
+    min-width: 112px;
+    min-height: 48px;
+    padding: 12px 20px;
+    font-size: 14.5px;
+  }
+
+  .potions-explore-bar {
+    left: auto;
+    right: calc(14px + env(safe-area-inset-right, 0px));
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    width: auto;
+    max-width: calc(100vw - 164px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .potions-explore-bar button {
+    min-height: 44px;
+    padding: 8px 16px;
+  }
+
+  .potions-3d-hud {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(10px + env(safe-area-inset-left, 0px));
+    padding-right: calc(10px + env(safe-area-inset-right, 0px));
+  }
+
+  .professor-subtitle-bar {
+    top: calc(58px + env(safe-area-inset-top, 0px));
+  }
+}
+
+/* 手机横屏紧凑适配 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-top-bar {
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+    padding-bottom: 6px;
+  }
+
+  .hud-hint-bar {
+    display: none;
+  }
+
+  .touch-joystick-zone {
+    width: 108px;
+    height: 108px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .touch-joystick-base {
+    width: 90px;
+    height: 90px;
+  }
+
+  .touch-joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+
+  .potions-hud-bottom {
+    padding: 8px 10px;
+  }
+
+  .potions-3d-ingredients {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .potions-3d-ingredients .ingredient-btn {
+    min-height: 40px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .potions-3d-ingredients .ingredient-sub {
+    display: none;
+  }
+
+  .professor-subtitle-bar {
+    top: calc(46px + env(safe-area-inset-top, 0px));
+    padding: 6px 12px;
+  }
+}
+
+/* ================= 《雾里的蓝光》支线目标条、跳跃键、巡林簿显影与高级画面设置 ================= */
+.quest-tracker-pill {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  z-index: 32;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(88vw, 420px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(16, 23, 33, 0.84);
+  border: 1px solid rgba(196, 158, 86, 0.48);
+  color: #f3e8d2;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.quest-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(88, 158, 224, 0.24);
+  border: 1px solid rgba(122, 198, 255, 0.55);
+  color: #a9dbff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.touch-jump-btn {
+  position: fixed;
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  z-index: 36;
+  min-width: 52px;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 50%;
+  background: rgba(20, 28, 39, 0.78);
+  border: 1.5px solid rgba(212, 170, 92, 0.65);
+  color: #f5ebd4;
+  font-size: 13px;
+  font-weight: 600;
+  touch-action: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+.touch-jump-btn:active {
+  transform: scale(0.94);
+  background: rgba(196, 154, 78, 0.35);
+}
+
+.patrol-log-panel {
+  max-width: 520px;
+}
+
+.patrol-log-paper {
+  position: relative;
+  min-height: 195px;
+  padding: 22px 20px;
+  border-radius: 10px;
+  background: linear-gradient(155deg, #e7d9b8 0%, #d3c097 100%);
+  border: 2px solid #8a6c3b;
+  color: #2b1f12;
+  overflow: hidden;
+  box-shadow: inset 0 0 28px rgba(56, 38, 18, 0.25);
+}
+
+.wet-soak-overlay {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(92, 172, 232, 0.45), rgba(32, 86, 134, 0.12) 65%, transparent 100%);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.9s ease, transform 1.2s ease;
+  pointer-events: none;
+}
+
+.patrol-log-paper.is-soaking .wet-soak-overlay {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.patrol-log-hint {
+  position: relative;
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: #4f3b22;
+}
+
+.patrol-log-lines {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reveal-line {
+  margin: 0;
+  font-family: "Songti SC", Georgia, serif;
+  font-size: 16px;
+  line-height: 1.65;
+  color: #1f3954;
+  opacity: 0;
+  filter: blur(4px);
+  transition: opacity 0.85s ease, filter 0.85s ease;
+}
+
+.reveal-line.is-visible {
+  opacity: 1;
+  filter: blur(0);
+}
+
+.reveal-line.reveal-key {
+  font-weight: 700;
+  color: #164b7a;
+  text-shadow: 0 0 10px rgba(96, 182, 255, 0.45);
+}
+
+.patrol-log-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.setting-slider-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.mini-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #d8ccb4;
+}
+
+.mini-slider input[type="range"] {
+  width: 112px;
+  accent-color: #d4aa5e;
+}
+
+@media (max-width: 760px) {
+  .quest-tracker-pill {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    font-size: 12px;
+    padding: 5px 10px;
   }
 }

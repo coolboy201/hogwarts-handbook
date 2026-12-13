@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>霍格沃茨入学手册 · 3D 新生夜游</title>
   <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，联动羊皮纸地图、分院与禁林支线。" />
   <link rel="stylesheet" href="styles.css" />
@@ -20,6 +20,7 @@
       <div class="loading-track">
         <div id="scene-loading-bar" class="loading-bar" style="width:15%"></div>
       </div>
+      <button type="button" id="btn-loading-retry" class="brass-btn loading-retry-btn" hidden>重新加载</button>
     </div>
   </div>
 
@@ -116,11 +117,33 @@
     <!-- 走廊自由探索控制提示与场景快捷切换 -->
     <div id="corridor-controls-hint" class="hud-hint-bar" hidden>
       <span class="hint-desktop">点击地面移动 · WASD 行走 · 拖拽画面环顾</span>
-      <span class="hint-mobile">点按地面移动 · 拖动画面环顾</span>
+      <span class="hint-mobile">左下摇杆移动 · 右侧滑屏转向 · 靠近即可互动</span>
       <span id="bubble-audio-hint" class="bubble-hint" hidden>· 隐约听见石阶下传来气泡声</span>
     </div>
 
-    <!-- 靠近门或细节时的交互提示按钮 -->
+    <!-- 首次进入 3D 漫游的可关闭触屏引导条 -->
+    <div id="roam-touch-hint" class="roam-touch-hint" hidden role="status">
+      <span>左手移动，右手转向，靠近物体即可互动</span>
+      <button type="button" id="btn-dismiss-touch-hint" class="touch-hint-close" aria-label="关闭操作提示">知道了</button>
+    </div>
+
+    <!-- 《雾里的蓝光》支线目标条 -->
+    <div id="quest-tracker-pill" class="quest-tracker-pill" hidden aria-live="polite">
+      <span class="quest-badge">支线 · 雾里的蓝光</span>
+      <span id="quest-objective-text">前往魔药教室与教授交谈</span>
+    </div>
+
+    <!-- 手机端左下角虚拟摇杆（独立触摸追踪，不与右侧转向冲突） -->
+    <div id="touch-joystick-zone" class="touch-joystick-zone" hidden aria-label="移动虚拟摇杆">
+      <div id="touch-joystick-base" class="touch-joystick-base">
+        <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- 手机端右下角独立跳跃键 -->
+    <button type="button" id="btn-touch-jump" class="touch-jump-btn" hidden aria-label="跳跃">跳跃</button>
+
+    <!-- 靠近门、物件或NPC时的情景互动按钮 -->
     <div id="corridor-prompt-wrap" class="corridor-prompt-wrap" hidden>
       <button type="button" id="btn-corridor-interact" class="brass-btn prompt-btn">打开地窖门</button>
     </div>
@@ -147,30 +170,30 @@
       <button type="button" id="btn-potions-back-corridor" class="secondary-btn">走出地窖</button>
     </div>
 
-    <!-- 配方板（始终可查看，实时标记已完成步骤） -->
+    <!-- 配方板（始终可查看且支持折叠，实时标记已完成步骤） -->
     <aside id="potions-recipe-panel" class="potions-recipe-panel" hidden>
       <div class="recipe-panel-head">
-        <h4>配方板：夜雾澄明剂</h4>
+        <h4>配方板：显影药水</h4>
         <button type="button" id="btn-close-recipe" class="recipe-close-btn" aria-label="收起配方板">✕</button>
       </div>
       <ol class="recipe-step-list" id="potions-recipe-steps">
         <li data-recipe-step="0">
           <span class="recipe-check" aria-hidden="true">○</span>
-          <span class="color-dot" style="background:#d9e1e8"></span>
-          <span><strong>银桦灰</strong>：灰白细粉，冷雾沉定</span>
+          <span class="color-dot" style="background:#d4edff"></span>
+          <span><strong>银露</strong>：圆腹细颈瓶，清亮波纹</span>
         </li>
         <li data-recipe-step="1">
           <span class="recipe-check" aria-hidden="true">○</span>
-          <span class="color-dot" style="background:#5ea2f2"></span>
-          <span><strong>月露草</strong>：幽蓝夜露，蓝纹扩散</span>
+          <span class="color-dot" style="background:#52b878"></span>
+          <span><strong>灰苔液</strong>：锥形药剂瓶，绿色纹路下沉</span>
         </li>
         <li data-recipe-step="2">
           <span class="recipe-check" aria-hidden="true">○</span>
-          <span class="color-dot" style="background:#f5c869"></span>
-          <span><strong>萤火苔</strong>：暖金微光，秘文显现</span>
+          <span class="color-dot" style="background:#8cc8ff"></span>
+          <span><strong>月盐</strong>：方形玻璃瓶，细小蓝光浮起</span>
         </li>
       </ol>
-      <p class="recipe-kbd-hint">先选药瓶（1–5 或点击），再点「倒入坩埚」或按 E；拿错可随时改选。</p>
+      <p class="recipe-kbd-hint">先选托盘药瓶（1–5 或点击），再点「倒入坩埚」或按 E；拿错可换。</p>
     </aside>
 
     <!-- 魔药教室近景操作台 HUD（桌面同屏见坩埚+材料+配方；手机端不遮挡底部触控区） -->
@@ -181,11 +204,11 @@
           <button type="button" id="btn-potions-exit-corridor" class="secondary-btn">走出地窖</button>
           <button type="button" id="btn-toggle-recipe" class="secondary-btn recipe-toggle-btn" aria-expanded="false">配方板</button>
         </div>
-        <span id="potions-step-pill" class="exp-step-badge">夜雾澄明剂 · 步骤 0/3</span>
+        <span id="potions-step-pill" class="exp-step-badge">显影药水 · 步骤 0/3</span>
       </div>
 
       <div class="potions-hud-bottom">
-        <p id="potions-3d-status" class="potions-3d-status" aria-live="polite">请先对照配方选择药瓶，再执行「倒入」。</p>
+        <p id="potions-3d-status" class="potions-3d-status" aria-live="polite">请先对照配方选择托盘上的药瓶，再执行「倒入」。</p>
 
         <div id="potions-3d-ingredients" class="potions-3d-ingredients" aria-label="魔药药瓶栏">
           <!-- 动态生成 5 种带颜色与名称标识的药瓶按钮 -->
@@ -195,7 +218,7 @@
           <button type="button" id="btn-potions-pour" class="brass-btn" disabled>倒入坩埚（E）</button>
           <button type="button" id="btn-inspect-runes" class="brass-btn" hidden>观察锅底秘文并记入手册</button>
           <button type="button" id="btn-potions-replay" class="secondary-btn" hidden>再次挑战</button>
-          <button type="button" id="btn-potions-next-goal" class="secondary-btn" hidden>前往图书馆核对日志</button>
+          <button type="button" id="btn-potions-next-goal" class="brass-btn" hidden>前往禁林林中小屋</button>
           <button type="button" id="btn-potions-3d-reset" class="secondary-btn">清空重来</button>
         </div>
       </div>
@@ -325,10 +348,59 @@
 
         <div class="setting-row">
           <div>
-            <div class="setting-label">减少动态效果</div>
-            <div class="setting-desc">降低镜头摇晃、雾气与视差幅度（默认遵循系统设置）。</div>
+            <div class="setting-label">降低惊吓效果 / 减少动态效果</div>
+            <div class="setting-desc">开启后教授将在原位轻拍桌面并保持镜头稳定，同时降低摇晃与雾气动效（默认遵循系统设置）。</div>
           </div>
           <button type="button" id="setting-motion-btn" class="toggle-btn" role="switch" aria-checked="false">跟随系统</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">画面质量（低 / 中 / 高 / 极高）</div>
+            <div class="setting-desc">调整 3D 分辨率、实时阴影与粒子密度（手机推荐低/自动）。</div>
+          </div>
+          <button type="button" id="setting-quality-btn" class="toggle-btn">自动</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">画面曝光与暗部亮度</div>
+            <div class="setting-desc">实时调节 ACES 电影曝光与石墙暗部细节可见度。</div>
+          </div>
+          <div class="setting-slider-group">
+            <label class="mini-slider">曝光 <input type="range" id="setting-exposure" min="0.9" max="2.0" step="0.05" value="1.45" /></label>
+            <label class="mini-slider">暗部 <input type="range" id="setting-ambient" min="0.7" max="1.6" step="0.05" value="1.0" /></label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">视野 FOV 与转向灵敏度</div>
+            <div class="setting-desc">自由调整第一人称视角宽度与拖拽灵敏度。</div>
+          </div>
+          <div class="setting-slider-group">
+            <label class="mini-slider">FOV <input type="range" id="setting-fov" min="48" max="74" step="2" value="56" /></label>
+            <label class="mini-slider">灵敏 <input type="range" id="setting-sensitivity" min="0.5" max="1.8" step="0.1" value="1.0" /></label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">教授拍桌突脸与镜头震动</div>
+            <div class="setting-desc">可单独关闭突脸近景或调低拍桌镜头震幅。</div>
+          </div>
+          <div class="setting-slider-group">
+            <button type="button" id="setting-scare-btn" class="toggle-btn is-on" role="switch" aria-checked="true">已开启</button>
+            <label class="mini-slider">震幅 <input type="range" id="setting-shake" min="0" max="1.2" step="0.1" value="1.0" /></label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">恢复默认画面设置</div>
+            <div class="setting-desc">将曝光、暗部、FOV、灵敏度与震动重置为推荐值。</div>
+          </div>
+          <button type="button" id="btn-reset-graphics" class="secondary-btn">恢复默认</button>
         </div>
 
         <div class="setting-row">
@@ -358,6 +430,31 @@
     </div>
   </div>
 
+  <!-- ================= 林中小屋：受潮巡林簿显影弹层 ================= -->
+  <div id="patrol-log-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="patrol-log-title" hidden>
+    <div class="modal-panel patrol-log-panel">
+      <div class="modal-header">
+        <h2 id="patrol-log-title">受潮的巡林簿</h2>
+        <button type="button" class="close-btn" data-close-modal="patrol-log-modal" aria-label="关闭巡林簿">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="patrol-log-paper" class="patrol-log-paper">
+          <div class="wet-soak-overlay" id="patrol-wet-overlay"></div>
+          <p id="patrol-log-hint" class="patrol-log-hint">纸页边缘被林间湿气浸得发暗，原本的墨迹几乎完全模糊。</p>
+          <div id="patrol-log-lines" class="patrol-log-lines" hidden>
+            <p class="reveal-line" data-line="0">十月廿二 · 雾夜巡林记</p>
+            <p class="reveal-line" data-line="1">……溪桥东岸石缝潮湿，页角已洇开……</p>
+            <p class="reveal-line reveal-key" data-line="2">「蓝光停在空心树下。这里埋着最后一枚巡林徽记。」</p>
+          </div>
+        </div>
+        <div class="patrol-log-actions">
+          <button type="button" id="btn-use-developing-potion" class="brass-btn" hidden>使用显影药水</button>
+          <button type="button" id="btn-close-patrol-log" class="secondary-btn">合上巡林簿</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Three.js（支持 GitHub Pages 与离线降级保护） -->
@@ -374,6 +471,7 @@
   <script src="js/three/sceneLake.js"></script>
   <script src="js/three/sceneCorridor.js"></script>
   <script src="js/three/scenePotions.js"></script>
+  <script src="js/three/sceneForest.js"></script>
   <script src="js/three/engine.js"></script>
   <script src="js/app.js"></script>
 </body>

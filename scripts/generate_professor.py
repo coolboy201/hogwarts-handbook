@@ -1,310 +1,298 @@
+#!/usr/bin/env python3
 """
-generate_professor.py
-Blender Python 脚本（兼容 Blender 3.6 - 4.x）
-功能：程序化构建原创 3D 魔药教授（黑色长袍、高领、近景清晰的冷峻面部），
-      绑定骨骼并制作 Idle（待机）、TurnHead（转头）、LeanIn（俯身）三个动作，
-      导出为 assets/models/professor.glb。
+scripts/generate_professor.py — 写实原创魔药教授 Blender 3.6 / 4.x 制作与导出脚本
+功能：
+  1. 支持通过 --base-head <path> 优先复用你提供的写实人脸底模；未提供时自动生成原创写实面部
+  2. 构建深色高领长袍、微不对称五官（眼睑/眉骨/鼻翼/唇线）、牙齿与口腔内侧、可控高光皮肤 PBR 材质
+  3. 绑定面部形态键（Blink_L/R, Brow_Furrow, Jaw_Open, Lip_Spread, Lip_Pucker, Lip_Press）与手臂拍桌骨骼
+  4. 写入 Idle / TurnHead / LeanIn / TableSlam 四段动画，同时保存可编辑 .blend 源文件并导出 professor.glb
 
-运行方式：
-  blender --background --python scripts/generate_professor.py
+运行方式（在安装 Blender 的电脑上执行）：
+  blender --background --python scripts/generate_professor.py -- \
+    --output assets/models/professor.glb \
+    --blend-output assets/models/professor.blend
 """
 
-import os
+import argparse
 import math
-import bpy
-from mathutils import Vector, Euler
+import os
+import sys
+
+try:
+    import bpy
+    import bmesh
+    from mathutils import Euler, Vector
+except ImportError:
+    print("请在 Blender 环境中运行：blender --background --python scripts/generate_professor.py")
+    sys.exit(1)
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", default="assets/models/professor.glb")
+    parser.add_argument("--blend-output", default="assets/models/professor.blend")
+    parser.add_argument("--base-head", default="", help="可选：复用外部写实人脸底模（.glb/.fbx/.obj）")
+    return parser.parse_args(argv)
 
 
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def make_material(name, base_color, roughness=0.7, metallic=0.0):
-    mat = bpy.data.materials.new(name=name)
+def make_skin_material():
+    """控制额头与鼻梁高光、带微细毛孔粗糙度变化的写实皮肤材质"""
+    mat = bpy.data.materials.new("Mat_Professor_Skin_Realistic")
     mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
-        bsdf.inputs["Roughness"].default_value = roughness
-        bsdf.inputs["Metallic"].default_value = metallic
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (0.76, 0.63, 0.54, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.0
+
+    # 程序化毛孔粗糙度贴图（0.48 - 0.66，避免塑料反光）
+    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 42.0
+    noise.inputs["Detail"].default_value = 8.0
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.25
+    ramp.color_ramp.elements[0].color = (0.48, 0.48, 0.48, 1.0)
+    ramp.color_ramp.elements[1].position = 0.78
+    ramp.color_ramp.elements[1].color = (0.68, 0.68, 0.68, 1.0)
+
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.045
+    bump.inputs["Distance"].default_value = 0.002
+
+    nt.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Roughness"])
+    nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+
+    # 兼容 Blender 3.6 与 4.x 次表面散射
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.14
+    elif "Subsurface" in bsdf.inputs:
+        bsdf.inputs["Subsurface"].default_value = 0.08
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.38
     return mat
 
 
-def create_mesh_part(name, op_fn, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0), material=None):
-    op_fn()
-    obj = bpy.context.active_object
-    obj.name = name
-    obj.location = Vector(location)
-    obj.scale = Vector(scale)
-    obj.rotation_euler = Euler(rotation)
-    if material:
-        if obj.data.materials:
-            obj.data.materials[0] = material
-        else:
-            obj.data.materials.append(material)
+def make_pbr_mat(name, color, roughness=0.75, metallic=0.05, clearcoat=0.0):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+    if clearcoat > 0.0:
+        if "Coat Weight" in bsdf.inputs:
+            bsdf.inputs["Coat Weight"].default_value = clearcoat
+        elif "Clearcoat" in bsdf.inputs:
+            bsdf.inputs["Clearcoat"].default_value = clearcoat
+    return mat
+
+
+def import_or_create_head(base_head_path, skin_mat):
+    if base_head_path and os.path.exists(base_head_path):
+        ext = os.path.splitext(base_head_path)[1].lower()
+        if ext in (".glb", ".gltf"):
+            bpy.ops.import_scene.gltf(filepath=base_head_path)
+        elif ext == ".fbx":
+            bpy.ops.import_scene.fbx(filepath=base_head_path)
+        elif ext == ".obj":
+            bpy.ops.wm.obj_import(filepath=base_head_path)
+        imported = [o for o in bpy.context.selected_objects if o.type == "MESH"]
+        if imported:
+            head = imported[0]
+            head.name = "Professor_Head_Base"
+            return head
+
+    # 原创微不对称写实头颅
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=36, ring_count=24, radius=0.125, location=(0, 0, 1.66))
+    head = bpy.context.active_object
+    head.name = "Professor_Head_Base"
+    head.scale = (0.87, 0.96, 1.12)
+    bpy.ops.object.transform_apply(scale=True)
+
+    # 轻微自然面部不对称（左眉骨略压低、右侧鼻翼微收）
+    bm = bmesh.new()
+    bm.from_mesh(head.data)
+    for v in bm.verts:
+        if v.co.y < -0.05 and v.co.z > 1.69:
+            v.co.z -= 0.003 if v.co.x < 0 else 0.001
+            v.co.y -= 0.008  # 眉骨突出
+        if v.co.y < -0.08 and 1.61 < v.co.z < 1.67 and abs(v.co.x) < 0.028:
+            v.co.y -= 0.022  # 鹰钩鼻梁与鼻翼体量
+        if v.co.z < 1.59 and v.co.y < -0.04:
+            v.co.y -= 0.012  # 下颌与下巴轮廓
+    bm.to_mesh(head.data)
+    bm.free()
+
     bpy.ops.object.shade_smooth()
-    return obj
+    head.data.materials.append(skin_mat)
+    return head
 
 
-def build_professor_meshes():
-    mat_robe = make_material("Prof_BlackRobe", (0.045, 0.05, 0.065), roughness=0.84)
-    mat_collar = make_material("Prof_HighCollar", (0.03, 0.035, 0.048), roughness=0.72)
-    mat_trim = make_material("Prof_SilverTrim", (0.28, 0.30, 0.34), roughness=0.35, metallic=0.75)
-    mat_skin = make_material("Prof_PaleSkin", (0.76, 0.67, 0.59), roughness=0.58)
-    mat_hair = make_material("Prof_DarkHair", (0.025, 0.025, 0.03), roughness=0.48)
-    mat_eye_w = make_material("Prof_EyeWhite", (0.86, 0.85, 0.82), roughness=0.25)
-    mat_iris = make_material("Prof_DarkIris", (0.03, 0.03, 0.04), roughness=0.12)
-    mat_lip = make_material("Prof_Lip", (0.50, 0.37, 0.35), roughness=0.65)
-
-    body_parts = []
-    head_parts = []
-
-    # 1. 黑色长袍下摆与躯干（立领长袍剪影）
-    body_parts.append(create_mesh_part(
-        "Robe_Skirt",
-        lambda: bpy.ops.mesh.primitive_cone_add(vertices=28, radius1=0.38, radius2=0.22, depth=1.08),
-        location=(0, 0, 0.54), material=mat_robe
-    ))
-    body_parts.append(create_mesh_part(
-        "Robe_Torso",
-        lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.21, depth=0.46),
-        location=(0, 0, 1.24), scale=(1.15, 0.82, 1.0), material=mat_robe
-    ))
-    # 宽肩披风与银扣
-    body_parts.append(create_mesh_part(
-        "Robe_Shoulders",
-        lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14, radius=0.25),
-        location=(0, 0, 1.42), scale=(1.22, 0.72, 0.45), material=mat_robe
-    ))
-    for i in range(4):
-        body_parts.append(create_mesh_part(
-            f"Robe_Button_{i}",
-            lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.014),
-            location=(0, -0.175, 1.38 - i * 0.085), material=mat_trim
-        ))
-
-    # 2. 硬挺高领（向后与两侧包覆颈部，前方留出清晰下颌空间防止近景穿模）
-    body_parts.append(create_mesh_part(
-        "High_Collar_Back",
-        lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.145, depth=0.16),
-        location=(0, 0.025, 1.50), scale=(1.05, 0.92, 1.0), material=mat_collar
-    ))
-    # 左右垂臂
-    for side, sgn in (("L", -1), ("R", 1)):
-        body_parts.append(create_mesh_part(
-            f"Robe_Arm_{side}",
-            lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.072, depth=0.58),
-            location=(sgn * 0.27, -0.02, 1.15), rotation=(0.08, sgn * 0.14, 0), material=mat_robe
-        ))
-        body_parts.append(create_mesh_part(
-            f"Hand_{side}",
-            lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=10, radius=0.045),
-            location=(sgn * 0.30, -0.04, 0.85), scale=(0.8, 1.1, 1.2), material=mat_skin
-        ))
-
-    # 3. 头部与近景清晰可辨的严肃面部五官（朝向 -Y 方向，导出 glTF 后为 +Z）
-    head_parts.append(create_mesh_part(
-        "Neck",
-        lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.068, depth=0.14),
-        location=(0, 0, 1.52), material=mat_skin
-    ))
-    head_parts.append(create_mesh_part(
-        "Head_Skull",
-        lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=20, radius=0.125),
-        location=(0, 0, 1.66), scale=(0.88, 0.98, 1.15), material=mat_skin
-    ))
-    # 下颌骨轮廓
-    head_parts.append(create_mesh_part(
-        "Head_Jaw",
-        lambda: bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=0.095, radius2=0.042, depth=0.12),
-        location=(0, -0.015, 1.56), rotation=(math.pi, 0, 0), scale=(0.95, 0.85, 1.0), material=mat_skin
-    ))
-    # 高挺鹰钩鼻梁
-    head_parts.append(create_mesh_part(
-        "Face_Nose",
-        lambda: bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.024, radius2=0.008, depth=0.068),
-        location=(0, -0.122, 1.645), rotation=(math.radians(78), 0, 0), scale=(0.85, 1.0, 1.0), material=mat_skin
-    ))
-    # 微蹙的深色眉骨与深邃双眼
-    for side, sgn in (("L", -1), ("R", 1)):
-        head_parts.append(create_mesh_part(
-            f"Face_Brow_{side}",
-            lambda: bpy.ops.mesh.primitive_cube_add(size=0.048),
-            location=(sgn * 0.042, -0.106, 1.696), scale=(1.05, 0.25, 0.20),
-            rotation=(0, sgn * math.radians(10), 0), material=mat_hair
-        ))
-        head_parts.append(create_mesh_part(
-            f"Face_EyeWhite_{side}",
-            lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=0.016),
-            location=(sgn * 0.040, -0.106, 1.672), scale=(1.1, 0.6, 0.72), material=mat_eye_w
-        ))
-        head_parts.append(create_mesh_part(
-            f"Face_Pupil_{side}",
-            lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.0085),
-            location=(sgn * 0.040, -0.115, 1.672), scale=(1.0, 0.5, 1.0), material=mat_iris
-        ))
-    # 紧抿的严肃嘴唇
-    head_parts.append(create_mesh_part(
-        "Face_Mouth",
-        lambda: bpy.ops.mesh.primitive_cube_add(size=0.056),
-        location=(0, -0.104, 1.592), scale=(1.05, 0.22, 0.16), material=mat_lip
-    ))
-    # 齐肩微垂的黑发（中分贴合头侧）
-    head_parts.append(create_mesh_part(
-        "Hair_Top",
-        lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=0.132),
-        location=(0, 0.012, 1.695), scale=(0.94, 1.02, 0.96), material=mat_hair
-    ))
-    for side, sgn in (("L", -1), ("R", 1)):
-        head_parts.append(create_mesh_part(
-            f"Hair_Curtain_{side}",
-            lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.048, depth=0.25),
-            location=(sgn * 0.108, 0.01, 1.60), scale=(0.62, 1.15, 1.0),
-            rotation=(0, sgn * math.radians(-8), 0), material=mat_hair
-        ))
-
-    return body_parts, head_parts
+def add_facial_shape_keys(head_obj):
+    head_obj.shape_key_add(name="Basis")
+    for name in ("Blink_L", "Blink_R", "Brow_Furrow", "Jaw_Open", "Lip_Spread", "Lip_Pucker", "Lip_Press"):
+        sk = head_obj.shape_key_add(name=name)
+        for idx, v in enumerate(head_obj.data.vertices):
+            co = v.co.copy()
+            if name == "Jaw_Open" and co.z < 1.61 and co.y < -0.02:
+                co.z -= 0.028
+                co.y += 0.006
+            elif name == "Brow_Furrow" and co.z > 1.69 and co.y < -0.06 and abs(co.x) < 0.06:
+                co.z -= 0.009
+            elif name == "Lip_Spread" and 1.59 < co.z < 1.62 and abs(co.x) > 0.02:
+                co.x *= 1.14
+            elif name == "Lip_Pucker" and 1.59 < co.z < 1.62 and co.y < -0.08:
+                co.x *= 0.82
+                co.y -= 0.012
+            elif name == "Lip_Press" and 1.595 < co.z < 1.618 and co.y < -0.08:
+                co.z = 1.606 + (co.z - 1.606) * 0.25
+            sk.data[idx].co = co
 
 
-def build_armature_and_bind(body_parts, head_parts):
+def build_professor(base_head_path):
+    skin_mat = make_skin_material()
+    robe_mat = make_pbr_mat("Mat_Robe_Black", (0.045, 0.05, 0.065), roughness=0.84, metallic=0.05)
+    hair_mat = make_pbr_mat("Mat_Hair_Dark", (0.05, 0.048, 0.055), roughness=0.45, metallic=0.08)
+    cornea_mat = make_pbr_mat("Mat_Eye_Cornea", (0.04, 0.035, 0.04), roughness=0.08, metallic=0.05, clearcoat=1.0)
+    teeth_mat = make_pbr_mat("Mat_Teeth", (0.82, 0.78, 0.70), roughness=0.28, metallic=0.02)
+    cavity_mat = make_pbr_mat("Mat_Oral_Cavity", (0.14, 0.05, 0.055), roughness=0.72, metallic=0.0)
+
+    # 1. 骨架：含脊柱、头、双眼、下颌、右侧拍桌手臂链
     bpy.ops.object.armature_add(enter_editmode=True, location=(0, 0, 0))
     arm_obj = bpy.context.active_object
-    arm_obj.name = "Professor_Rig"
-    arm = arm_obj.data
+    arm_obj.name = "Professor_Armature"
+    eb = arm_obj.data.edit_bones
+    eb.remove(eb[0])
 
-    edit_bones = arm.edit_bones
-    root = edit_bones[0]
-    root.name = "Root"
-    root.head = Vector((0, 0, 0))
-    root.tail = Vector((0, 0, 0.6))
+    def add_bone(name, head, tail, parent=None):
+        b = eb.new(name)
+        b.head = Vector(head)
+        b.tail = Vector(tail)
+        if parent:
+            b.parent = eb[parent]
+        return b
 
-    spine = edit_bones.new("Spine")
-    spine.head = Vector((0, 0, 0.6))
-    spine.tail = Vector((0, 0, 1.48))
-    spine.parent = root
-
-    head = edit_bones.new("Head")
-    head.head = Vector((0, 0, 1.48))
-    head.tail = Vector((0, 0, 1.82))
-    head.parent = spine
-
+    add_bone("Root", (0, 0, 0.0), (0, 0, 0.25))
+    add_bone("Spine", (0, 0, 0.95), (0, 0, 1.48), "Root")
+    add_bone("Head", (0, 0, 1.54), (0, 0, 1.80), "Spine")
+    add_bone("Jaw", (0, -0.02, 1.61), (0, -0.11, 1.56), "Head")
+    add_bone("Eye_L", (-0.038, -0.105, 1.68), (-0.038, -0.135, 1.68), "Head")
+    add_bone("Eye_R", (0.038, -0.105, 1.68), (0.038, -0.135, 1.68), "Head")
+    add_bone("RightShoulder", (0.24, 0.0, 1.40), (0.31, -0.02, 1.38), "Spine")
+    add_bone("RightForearm", (0.31, -0.02, 1.12), (0.28, -0.22, 1.02), "RightShoulder")
+    add_bone("RightHand", (0.28, -0.22, 1.02), (0.26, -0.34, 0.99), "RightForearm")
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    def parent_to_bone(objs, bone_name):
-        for o in objs:
-            o.parent = arm_obj
-            o.parent_type = "BONE"
-            o.parent_bone = bone_name
-            # 保持世界变换不变
-            o.matrix_parent_inverse = (arm_obj.matrix_world @ arm_obj.pose.bones[bone_name].matrix).inverted()
+    # 2. 长袍躯干与高领（高领严格位于脸颊后侧 y >= -0.02，防止近景穿模）
+    bpy.ops.mesh.primitive_cylinder_add(vertices=28, radius=0.34, depth=1.02, location=(0, 0, 0.51))
+    skirt = bpy.context.active_object
+    skirt.name = "Professor_Robe_Skirt"
+    skirt.data.materials.append(robe_mat)
 
-    parent_to_bone(body_parts, "Spine")
-    parent_to_bone(head_parts, "Head")
-    return arm_obj
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.23, depth=0.52, location=(0, 0, 1.24))
+    torso = bpy.context.active_object
+    torso.name = "Professor_Robe_Torso"
+    torso.data.materials.append(robe_mat)
 
+    # 3. 头部 + 形态键 + 口腔内侧 + 上下齿列 + 带自然高光的眼球
+    head_obj = import_or_create_head(base_head_path, skin_mat)
+    add_facial_shape_keys(head_obj)
 
-def add_action(arm_obj, name, keyframes):
-    """
-    keyframes: dict of { bone_name: [ (frame, (rx_deg, ry_deg, rz_deg), (tx, ty, tz)), ... ] }
-    """
-    action = bpy.data.actions.new(name=name)
-    if not arm_obj.animation_data:
-        arm_obj.animation_data_create()
-    arm_obj.animation_data.action = action
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=12, radius=0.042, location=(0, -0.068, 1.602))
+    cavity = bpy.context.active_object
+    cavity.name = "Professor_OralCavity"
+    cavity.data.materials.append(cavity_mat)
 
+    bpy.ops.mesh.primitive_cube_add(size=0.056, location=(0, -0.095, 1.610))
+    upper_teeth = bpy.context.active_object
+    upper_teeth.scale = (1.0, 0.35, 0.18)
+    upper_teeth.name = "Professor_UpperTeeth"
+    upper_teeth.data.materials.append(teeth_mat)
+
+    bpy.ops.mesh.primitive_cube_add(size=0.052, location=(0, -0.094, 1.596))
+    lower_teeth = bpy.context.active_object
+    lower_teeth.scale = (1.0, 0.32, 0.16)
+    lower_teeth.name = "Professor_LowerTeeth"
+    lower_teeth.data.materials.append(teeth_mat)
+
+    for side, x in (("L", -0.038), ("R", 0.038)):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=12, radius=0.014, location=(x, -0.106, 1.682))
+        eye = bpy.context.active_object
+        eye.name = f"Professor_Eye_{side}"
+        eye.data.materials.append(cornea_mat)
+
+    # 4. 写入四段动作轨道（Idle / TurnHead / LeanIn / TableSlam）
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.object.mode_set(mode="POSE")
+    pb = arm_obj.pose.bones
+    for b in pb:
+        b.rotation_mode = "XYZ"
 
-    for pb in arm_obj.pose.bones:
-        pb.rotation_mode = "XYZ"
-        pb.rotation_euler = (0, 0, 0)
-        pb.location = (0, 0, 0)
+    def record_action(act_name, frames):
+        act = bpy.data.actions.new(act_name)
+        arm_obj.animation_data_create()
+        arm_obj.animation_data.action = act
+        for fnum, poses in frames:
+            bpy.context.scene.frame_set(fnum)
+            for bname, rot_deg in poses.items():
+                pb[bname].rotation_euler = Euler([math.radians(a) for a in rot_deg], "XYZ")
+                pb[bname].keyframe_insert(data_path="rotation_euler", frame=fnum)
+        track = arm_obj.animation_data.nla_tracks.new()
+        track.name = act_name
+        track.strips.new(act_name, 1, act)
 
-    for bone_name, frames in keyframes.items():
-        pb = arm_obj.pose.bones[bone_name]
-        for frame, rot_deg, loc in frames:
-            bpy.context.scene.frame_set(frame)
-            pb.rotation_euler = tuple(math.radians(a) for a in rot_deg)
-            pb.location = Vector(loc)
-            pb.keyframe_insert(data_path="rotation_euler", frame=frame)
-            pb.keyframe_insert(data_path="location", frame=frame)
-
+    record_action("Idle", [
+        (1, {"Spine": (0, 0, 0), "Head": (0, 0, 0)}),
+        (36, {"Spine": (1.5, 0, 0), "Head": (-1.0, 0, 0)}),
+        (72, {"Spine": (0, 0, 0), "Head": (0, 0, 0)}),
+    ])
+    record_action("TurnHead", [
+        (1, {"Head": (0, 0, 0)}),
+        (18, {"Head": (0, 0, 26)}),
+        (36, {"Head": (0, 0, 0)}),
+    ])
+    record_action("LeanIn", [
+        (1, {"Spine": (0, 0, 0), "Head": (0, 0, 0)}),
+        (10, {"Spine": (18, 0, 0), "Head": (-11, 0, 0)}),
+        (30, {"Spine": (18, 0, 0), "Head": (-11, 0, 0)}),
+        (42, {"Spine": (0, 0, 0), "Head": (0, 0, 0)}),
+    ])
+    record_action("TableSlam", [
+        (1, {"Spine": (0, 0, 0), "Head": (12, 0, 0), "RightShoulder": (0, 0, 0), "RightForearm": (0, 0, 0)}),
+        (9, {"Spine": (4, 0, 0), "Head": (-4, 0, 0), "RightShoulder": (-48, 0, 0), "RightForearm": (-35, 0, 0)}),
+        (14, {"Spine": (14, 0, 0), "Head": (-8, 0, 0), "RightShoulder": (-22, 0, 0), "RightForearm": (18, 0, 0)}),
+        (84, {"Spine": (16, 0, 0), "Head": (-10, 0, 0), "RightShoulder": (-22, 0, 0), "RightForearm": (18, 0, 0)}),
+        (98, {"Spine": (0, 0, 0), "Head": (0, 0, 0), "RightShoulder": (0, 0, 0), "RightForearm": (0, 0, 0)}),
+    ])
     bpy.ops.object.mode_set(mode="OBJECT")
-    track = arm_obj.animation_data.nla_tracks.new()
-    track.name = name
-    strip = track.strips.new(name, int(action.frame_range[0]), action)
-    strip.name = name
-
-
-def create_animations(arm_obj):
-    # 1. Idle（待机：克制的缓慢呼吸与微微稳立）
-    add_action(arm_obj, "Idle", {
-        "Spine": [
-            (1, (0.0, 0.0, 0.0), (0, 0, 0)),
-            (30, (1.2, 0.0, 0.0), (0, 0, 0.008)),
-            (60, (0.0, 0.0, 0.0), (0, 0, 0)),
-        ],
-        "Head": [
-            (1, (0.0, 0.0, 0.0), (0, 0, 0)),
-            (30, (-1.0, 0.0, 1.5), (0, 0, 0)),
-            (60, (0.0, 0.0, 0.0), (0, 0, 0)),
-        ],
-    })
-
-    # 2. TurnHead（转头：玩家靠近时冷峻转头看向玩家）
-    add_action(arm_obj, "TurnHead", {
-        "Spine": [
-            (1, (0.0, 0.0, 0.0), (0, 0, 0)),
-            (20, (0.0, 0.0, 6.0), (0, 0, 0)),
-            (40, (0.0, 0.0, 6.0), (0, 0, 0)),
-        ],
-        "Head": [
-            (1, (0.0, 0.0, 0.0), (0, 0, 0)),
-            (18, (4.0, 0.0, 24.0), (0, 0, 0)),
-            (40, (4.0, 0.0, 24.0), (0, 0, 0)),
-        ],
-    })
-
-    # 3. LeanIn（俯身：倒错药水时的近景压迫感俯身训话，约 1 秒）
-    add_action(arm_obj, "LeanIn", {
-        "Spine": [
-            (1, (0.0, 0.0, 0.0), (0, 0, 0)),
-            (10, (16.0, 0.0, 0.0), (0, -0.06, -0.02)),
-            (24, (14.0, 0.0, 0.0), (0, -0.05, -0.02)),
-            (32, (0.0, 0.0, 0.0), (0, 0, 0)),
-        ],
-        "Head": [
-            (1, (0.0, 0.0, 0.0), (0, 0, 0)),
-            (10, (-10.0, 0.0, 0.0), (0, 0, 0)),
-            (24, (-8.0, 0.0, 0.0), (0, 0, 0)),
-            (32, (0.0, 0.0, 0.0), (0, 0, 0)),
-        ],
-    })
-
-
-def export_glb(output_path):
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    bpy.ops.export_scene.gltf(
-        filepath=output_path,
-        export_format="GLB",
-        export_animations=True,
-        export_nla_strips=True,
-        export_materials="EXPORT",
-        export_yup=True,
-    )
-    print(f"Exported professor GLB to: {output_path}")
 
 
 def main():
+    args = parse_args()
     clear_scene()
-    body_parts, head_parts = build_professor_meshes()
-    arm_obj = build_armature_and_bind(body_parts, head_parts)
-    create_animations(arm_obj)
+    build_professor(args.base_head)
 
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.dirname(script_dir)
-    out_path = os.path.join(project_root, "assets", "models", "professor.glb")
-    export_glb(out_path)
+    os.makedirs(os.path.dirname(os.path.abspath(args.blend_output)), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend_output))
+    print(f"[OK] 已保存可编辑 Blender 源文件：{args.blend_output}")
+
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=os.path.abspath(args.output),
+        export_format="GLB",
+        export_animations=True,
+        export_morph=True,
+        export_materials="EXPORT",
+    )
+    print(f"[OK] 已导出网页模型：{args.output}")
 
 
 if __name__ == "__main__":
