@@ -1635,6 +1635,10 @@ body.reduced-motion *::after {
 }
 
 </style>
+  <link rel="stylesheet" href="./3d/night.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+  </script>
 </head>
 <body>
   <a href="#main-stage" class="skip-link">跳至主内容</a>
@@ -1719,6 +1723,7 @@ body.reduced-motion *::after {
 
       <nav class="top-nav" aria-label="主导航">
         <button type="button" id="nav-map" class="nav-btn is-active" aria-current="page">地图</button>
+        <button type="button" id="nav-night-tour" class="nav-btn">3D 夜游</button>
         <button type="button" id="nav-handbook" class="nav-btn">
           手册
           <span class="bookmark-badge" id="handbook-badge" aria-hidden="true"></span>
@@ -3480,7 +3485,7 @@ body.reduced-motion *::after {
           }
         }
       } else if (loc.actionType === 'potions') {
-        const label = state.clues.potions ? '再次调配「夜雾澄明剂」' : '开始调配「夜雾澄明剂」';
+        const label = '进入 3D 魔药教室';
         primaryBtnHtml = `<button type="button" class="brass-btn" id="exp-start-action">${label}</button>`;
       } else if (loc.actionType === 'greenhouse') {
         primaryBtnHtml = `<button type="button" class="brass-btn" id="exp-start-action">翻看植物观察册</button>`;
@@ -3505,10 +3510,15 @@ body.reduced-motion *::after {
         <div class="detail-primary-actions">${primaryBtnHtml}</div>
       `;
 
+      container.querySelector('#classic-potions')?.addEventListener('click', () => this.openExperience(locationId, container));
       const startBtn = container.querySelector('#exp-start-action');
       if (startBtn) {
         startBtn.addEventListener('click', () => {
           app.Sound.playPage();
+          if (locationId === 'potions') {
+            window.openNightTour('lab', () => this.openExperience(locationId, container));
+            return;
+          }
           this.openExperience(locationId, container);
         });
       }
@@ -4499,7 +4509,7 @@ body.reduced-motion *::after {
     });
 
     crossBtn.addEventListener('click', function () {
-      enterSchool(true);
+      window.openNightTour('lake', () => enterSchool(true), () => enterSchool(false));
     });
 
     skipBtn.addEventListener('click', function () {
@@ -4578,6 +4588,10 @@ body.reduced-motion *::after {
       closeModal('handbook-modal');
       closeModal('settings-modal');
       updateNavActive('nav-map');
+    });
+
+    document.getElementById('nav-night-tour').addEventListener('click', function () {
+      window.openNightTour('lake', () => {});
     });
 
     document.getElementById('nav-handbook').addEventListener('click', function () {
@@ -4673,5 +4687,6 @@ body.reduced-motion *::after {
 })();
 
 </script>
+<script src="./3d/entry.js"></script>
 </body>
 </html>
