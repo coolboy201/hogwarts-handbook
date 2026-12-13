@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { buildLab, buildLake, world } from './world.mjs?v=gate3';
+import { buildLab, buildLake, world } from './world.mjs?v=touch-jump';
 import { createAmbience } from './audio.mjs';
 import { applyIngredient } from './recipe.mjs';
 
@@ -15,7 +15,10 @@ export async function startTour(dialog, area, close) {
   const action=query('.night-action');
   const help=query('.night-help');
   const panel=query('.night-panel');
-  const pad=query('.night-pad');
+  const stick=query('.night-stick');
+  const jump=query('.night-jump');
+  const touch=matchMedia('(pointer: coarse)').matches;
+  dialog.classList.toggle('night-touch',touch);
   const skip=query('[data-skip]');
   const walk=query('[data-walk]');
   const focus=query('[data-focus]');
@@ -26,9 +29,9 @@ export async function startTour(dialog, area, close) {
   const { default: R }=await import(physicsURL);
   await R.init();
   if(!dialog.isConnected) return ()=>{};
-  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.3:1.7));
-  renderer.shadowMap.enabled=true;
+  const renderer=new T.WebGLRenderer({antialias:!touch,powerPreference:touch?'default':'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,touch?1.25:1.7));
+  renderer.shadowMap.enabled=!touch;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.24;
@@ -45,14 +48,16 @@ export async function startTour(dialog, area, close) {
   const listen=(object,event,cb,options={})=>object.addEventListener(event,cb,{...options,signal:events.signal});
   const mixer={};
   let scene, physics, control, player, capsule, models, effects, targets, listener, ambience;
-  let mode='loading', yaw=0, pitch=0, gravity=0, footDistance=0, gate=0, secret=0;
+  let mode='loading', yaw=0, pitch=0, verticalSpeed=0, footDistance=0, gate=0, secret=0;
   let selected=null, held=null, pouring=null, lastFocus=null, statusTone='', hit=null, steps=0, runeRead=false;
   let ride=0, time=0, last=performance.now(), frame, burst=null;
   let stepColor = new T.Color('#24374e');
   const movement=new T.Vector3();
+  const stickInput=new T.Vector2();
+  let stickPointer=null, drag=null, suppressClick=false;
+  let grounded=false, jumpBufferedUntil=0;
   const cameraGoal=new T.Vector3();
   const reactColor = new T.Color();
-  const coarse=matchMedia('(pointer: coarse)').matches;
   const focusDistance=2.85;
 
   function resize(){
@@ -66,9 +71,39 @@ export async function startTour(dialog, area, close) {
   observer.observe(canvasHost);
   resize();
 
-  function releaseMouse(){
+  function resetStick(){
+    const id=stickPointer;
+    stickPointer=null;
+    stickInput.set(0,0);
+    stick.style.removeProperty('--stick-x');
+    stick.style.removeProperty('--stick-y');
+    if(id!==null && stick.hasPointerCapture(id)) stick.releasePointerCapture(id);
+  }
+
+  function resetInput(){
     keys.clear();
+    jumpBufferedUntil=0;
+    resetStick();
+    const id=drag?.id;
+    if(drag) suppressClick=true;
+    drag=null;
+    if(id!==undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+
+  function releaseMouse(){
+    resetInput();
     if(document.pointerLockElement===canvas) document.exitPointerLock();
+  }
+
+  function setMode(next){
+    mode=next;
+    dialog.dataset.mode=mode;
+    stick.hidden=jump.hidden=!touch||mode!=='walk';
+    if(mode==='walk') canvas.focus({preventScroll:true});
+  }
+
+  function queueJump(){
+    if(mode==='walk') jumpBufferedUntil=time+.12;
   }
 
   function collider(x,y,z,w,h,d,tilt=0){
@@ -110,7 +145,10 @@ export async function startTour(dialog, area, close) {
     player.setNextKinematicTranslation({x:position.x,y:foot+.83,z:position.z});
     physics.step();
     camera.position.copy(position);
-    gravity=0;
+    verticalSpeed=0;
+    grounded=false;
+    jumpBufferedUntil=0;
+    footDistance=0;
   }
 
   function loadZone(zone, boat=false){
@@ -129,29 +167,28 @@ export async function startTour(dialog, area, close) {
     effects={...fx,dust};
     dust.visible=area==='lab';
     targets=[];
-    models=area==='lake' ? buildLake(scene,m,effects,collider,bindTarget) : buildLab(scene,m,effects,collider,bindTarget,recipe.ingredients);
+    models=area==='lake' ? buildLake(scene,m,effects,collider,bindTarget,{reflectionSize:touch?256:512}) : buildLab(scene,m,effects,collider,bindTarget,recipe.ingredients);
     heading.textContent=area==='lake' ? '黑湖' : '魔药教室';
     gate=0; secret=0; ride=0; steps=0; selected=null; held=null; pouring=null; burst=null; hit=null; runeRead=false;
     stepColor.set('#24374e');
     yaw=0; pitch=0;
     positionPlayer(models.spawn);
     camera.rotation.set(-.025,0,0);
-    mode=boat ? 'ride' : 'walk';
+    setMode(boat ? 'ride' : 'walk');
     panel.hidden=true;
     action.hidden=true;
     skip.hidden=mode!=='ride';
-    walk.hidden=mode==='ride'||coarse;
+    walk.hidden=mode==='ride'||touch;
     labShortcut.hidden=area!=='lake';
     focus.hidden=area!=='lab';
     query('.night-crosshair').hidden=mode!=='walk';
-    pad.hidden=!coarse || mode!=='walk';
     help.textContent=mode==='ride' ? '你可以随时跳过这段渡船。' : walkHelp();
     status.textContent=area==='lake' ? (boat?'前方的塔楼已经亮灯。':'沿石阶直走，靠近大门会自动开门。') : '走向烛光下的操作台。也可以沿两侧过道寻找藏室。';
     if(sound.getAttribute('aria-pressed')==='true') enableSound();
   }
 
   function walkHelp(){
-    return coarse?'方向键移动 · 拖动视角 · 点击物件操作':'WASD 移动 · 鼠标环视 · E 互动 · Esc 释放鼠标';
+    return touch?'左手摇杆移动 · 右侧滑动转向 · 点击物件互动':'WASD 移动 · 鼠标环视 · 空格跳跃 · E 互动 · Esc 释放鼠标';
   }
   function enableSound(){
     if(!listener){
@@ -175,11 +212,12 @@ export async function startTour(dialog, area, close) {
     sound.textContent=enabled?'关闭环境音':'开启环境音';
     if(enabled) enableSound();
     else listener?.setMasterVolume(0);
+    if(mode==='walk'&&!touch) canvas.focus({preventScroll:true});
   };
 
   function endRide(){
     if(mode!=='ride') return;
-    mode='walk';
+    setMode('walk');
     ride=1;
     models.boat.position.set(1.28,-.5,17);
     models.boat.rotation.set(0,Math.PI,0);
@@ -189,8 +227,7 @@ export async function startTour(dialog, area, close) {
     status.textContent='沿石阶直走，靠近大门会自动开门。';
     help.textContent=walkHelp();
     skip.hidden=true;
-    walk.hidden=coarse;
-    pad.hidden=!coarse;
+    walk.hidden=touch;
     query('.night-crosshair').hidden=false;
   }
 
@@ -215,12 +252,11 @@ export async function startTour(dialog, area, close) {
     releaseMouse();
     lastFocus={position:camera.position.clone(),yaw,pitch};
     if(camera.position.distanceTo(new T.Vector3(0,1.65,-.15))>3) lastFocus={position:new T.Vector3(0,1.65,.55),yaw:0,pitch:0};
-    mode='bench';
+    setMode('bench');
     camera.position.set(.10,2.22,innerWidth<700?.95:.71);
     camera.lookAt(innerWidth<700? .12:.47,1.39,-1.47);
     query('.night-crosshair').hidden=true;
     action.hidden=true;
-    pad.hidden=true;
     walk.hidden=true;
     focus.hidden=true;
     help.textContent='点击药瓶拿起。拖动观察瓶身，然后倾倒。';
@@ -241,11 +277,10 @@ export async function startTour(dialog, area, close) {
   function backToWalk(){
     if(pouring) return;
     dropHeld();
-    mode='walk';
+    setMode('walk');
     panel.hidden=true;
-    pad.hidden=!coarse;
     query('.night-crosshair').hidden=false;
-    walk.hidden=coarse;
+    walk.hidden=touch;
     focus.hidden=false;
     if(lastFocus){
       positionPlayer(lastFocus.position);
@@ -489,20 +524,27 @@ export async function startTour(dialog, area, close) {
   function move(dt){
     const x=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
     const z=Number(keys.has('KeyS'))-Number(keys.has('KeyW'));
-    movement.set(x,0,z);
-    if(x||z)movement.normalize().applyAxisAngle(T.Object3D.DEFAULT_UP,yaw).multiplyScalar(dt*3);
-    gravity=Math.max(-7,gravity-dt*13);
-    movement.y=dt*gravity;
+    movement.set(x+stickInput.x,0,z+stickInput.y).clampLength(0,1);
+    movement.applyAxisAngle(T.Object3D.DEFAULT_UP,yaw).multiplyScalar(dt*3);
+    if(grounded && jumpBufferedUntil>time){
+      verticalSpeed=4.35;
+      grounded=false;
+      jumpBufferedUntil=0;
+      footDistance=0;
+    }
+    verticalSpeed=Math.max(-7,verticalSpeed-dt*13);
+    movement.y=dt*verticalSpeed;
     control.computeColliderMovement(capsule,movement);
     const delta=control.computedMovement();
     const origin=player.translation();
     player.setNextKinematicTranslation({x:origin.x+delta.x,y:origin.y+delta.y,z:origin.z+delta.z});
     physics.timestep=dt;
     physics.step();
-    if(control.computedGrounded())gravity=-.36;
-    const distance=Math.hypot(delta.x,delta.z);
-    footDistance+=distance;
-    if(footDistance>.73&&control.computedGrounded()){
+    grounded=verticalSpeed<=0 && control.computedGrounded();
+    if(grounded) verticalSpeed=-.36;
+    else if(verticalSpeed>0 && delta.y<movement.y-.001) verticalSpeed=0;
+    if(grounded) footDistance+=Math.hypot(delta.x,delta.z);
+    if(footDistance>.73&&grounded){
       footDistance=0;
       if(sound.getAttribute('aria-pressed')==='true') ambience?.step(area==='lab'||camera.position.z<9);
     }
@@ -514,27 +556,79 @@ export async function startTour(dialog, area, close) {
     camera.rotation.set(pitch,yaw,0);
     hit=aim();
     action.hidden=!hit;
-    if(hit) action.textContent=hit.label+' · E';
+    if(hit){
+      const label=touch?hit.label:hit.label+' · E';
+      if(action.textContent!==label) action.textContent=label;
+    }
   }
 
-  action.onclick=()=>interact(hit);
-  let drag=null, suppressClick=false;
+  action.onclick=()=>{
+    interact(hit);
+    if(mode==='walk'&&!touch) canvas.focus({preventScroll:true});
+  };
+  listen(jump,'pointerdown',(event)=>{
+    if(event.button!==0) return;
+    event.preventDefault();
+    queueJump();
+  });
+  listen(jump,'click',(event)=>{
+    if(event.detail===0) queueJump();
+  });
+
+  function updateStick(event){
+    const rect=stick.getBoundingClientRect();
+    const radius=rect.width*.32;
+    const x=(event.clientX-rect.left-rect.width/2)/radius;
+    const y=(event.clientY-rect.top-rect.height/2)/radius;
+    const length=Math.hypot(x,y);
+    stickInput.set(x,y).clampLength(0,1);
+    if(length<.12) stickInput.set(0,0);
+    else stickInput.multiplyScalar(Math.min(1,(length-.12)/.88));
+    stick.style.setProperty('--stick-x',stickInput.x*radius+'px');
+    stick.style.setProperty('--stick-y',stickInput.y*radius+'px');
+  }
+
+  listen(stick,'pointerdown',(event)=>{
+    if(mode!=='walk'||stickPointer!==null||event.button!==0) return;
+    stickPointer=event.pointerId;
+    stick.setPointerCapture(stickPointer);
+    updateStick(event);
+  });
+  listen(stick,'pointermove',(event)=>{
+    if(event.pointerId===stickPointer) updateStick(event);
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    listen(stick,type,(event)=>{
+      if(event.pointerId===stickPointer) resetStick();
+    });
+  }
+
   listen(canvas,'pointerdown',(event)=>{
-    drag={x:event.clientX,y:event.clientY,distance:0};
+    if(drag||event.button!==0||mode==='ride') return;
+    const {left,width}=canvas.getBoundingClientRect();
+    const look=mode==='bench'||!touch||event.pointerType==='mouse'||event.clientX>=left+width/2;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,distance:0,look};
     suppressClick=false;
     canvas.setPointerCapture(event.pointerId);
   });
-  listen(canvas,'pointerup',()=>{
-    suppressClick=Boolean(drag?.distance>5);
-    drag=null;
-  });
-  listen(canvas,'pointercancel',()=>{drag=null;});
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    listen(canvas,type,(event)=>{
+      if(drag?.id!==event.pointerId) return;
+      suppressClick=type!=='pointerup'||drag.distance>5;
+      drag=null;
+    });
+  }
   listen(document,'pointermove',(event)=>{
-    const locked=document.pointerLockElement===canvas;
-    if(!drag&&!locked) return;
+    const locked=document.pointerLockElement===canvas&&event.pointerType==='mouse';
+    if(!locked&&drag?.id!==event.pointerId) return;
     const dx=locked?event.movementX:event.clientX-drag.x;
     const dy=locked?event.movementY:event.clientY-drag.y;
-    if(drag){drag.x=event.clientX;drag.y=event.clientY;drag.distance+=Math.abs(dx)+Math.abs(dy);}
+    if(!locked){
+      drag.x=event.clientX;
+      drag.y=event.clientY;
+      drag.distance+=Math.abs(dx)+Math.abs(dy);
+      if(!drag.look) return;
+    }
     if(mode==='walk'){
       yaw-=dx*.0034;
       pitch=T.MathUtils.clamp(pitch-dy*.0034,-1.29,1.29);
@@ -548,7 +642,7 @@ export async function startTour(dialog, area, close) {
     const rect=canvas.getBoundingClientRect();
     const chosen=document.pointerLockElement===canvas?hit:aim((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
     if(chosen) interact(chosen);
-    else if(mode==='walk'&&!coarse&&document.pointerLockElement!==canvas) requestLook();
+    else if(mode==='walk'&&!touch&&document.pointerLockElement!==canvas) requestLook();
   });
   listen(window,'keydown',(event)=>{
     if(mode!=='walk'||event.altKey||event.ctrlKey||event.metaKey)return;
@@ -556,16 +650,22 @@ export async function startTour(dialog, area, close) {
       event.preventDefault();
       keys.add(mixer[event.code]||event.code);
     }
+    if(event.code==='Space' && !event.target.closest?.('button')){
+      event.preventDefault();
+      if(!event.repeat) queueJump();
+    }
     if(event.code==='KeyE'&&!event.repeat)interact(hit);
   });
   Object.assign(mixer,{ArrowUp:'KeyW',ArrowLeft:'KeyA',ArrowDown:'KeyS',ArrowRight:'KeyD'});
   listen(window,'keyup',(event)=>keys.delete(mixer[event.code]||event.code));
-  listen(window,'blur',()=>keys.clear());
-  listen(document,'pointerlockchange',()=>{if(document.pointerLockElement!==canvas)keys.clear();});
-  for(const button of pad.querySelectorAll('button')){
-    listen(button,'pointerdown',(event)=>{button.setPointerCapture(event.pointerId);keys.add(button.dataset.dir);});
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(button,type,()=>keys.delete(button.dataset.dir));
-  }
+  listen(window,'blur',resetInput);
+  listen(window,'orientationchange',resetInput);
+  listen(document,'visibilitychange',()=>{
+    if(document.hidden) resetInput();
+  });
+  listen(document,'pointerlockchange',()=>{
+    if(document.pointerLockElement!==canvas) resetInput();
+  });
 
   function tick(now){
     const dt=Math.min(.034,Math.max(.001,(now-last)/1000));
@@ -615,9 +715,9 @@ export async function startTour(dialog, area, close) {
     frame=requestAnimationFrame(tick);
   }
 
-  loadZone(area,area==='lake'&&!reducedMotion());
   canvas.tabIndex=0;
   canvas.setAttribute('aria-label','3D 场景。可拖动环视。');
+  loadZone(area,area==='lake'&&!reducedMotion());
   query('.night-load').hidden=true;
   query('.night-controls').hidden=false;
   frame=requestAnimationFrame(tick);

@@ -17,10 +17,16 @@ window.openNightTour = (() => {
         </div>
       </header>
       <div class="night-crosshair" hidden aria-hidden="true"></div>
-      <button type="button" class="night-action" hidden></button>
       <div class="night-load" role="status">正在点亮城堡的灯火…</div>
       <div class="night-panel" hidden></div>
       <footer class="night-footer">
+        <div class="night-drive">
+          <div class="night-stick" hidden aria-hidden="true"><span></span></div>
+          <div class="night-drive-actions">
+            <button type="button" class="night-action" hidden></button>
+            <button type="button" class="night-jump" hidden>跳跃</button>
+          </div>
+        </div>
         <output class="night-status" role="status"></output>
         <div class="night-controls" hidden>
           <button type="button" data-skip hidden>跳过渡船</button>
@@ -29,13 +35,7 @@ window.openNightTour = (() => {
           <button type="button" data-lab hidden>前往魔药教室</button>
         </div>
         <p class="night-help"></p>
-      </footer>
-      <div class="night-pad" hidden aria-label="移动">
-        <button data-dir="KeyW" aria-label="向前">↑</button>
-        <button data-dir="KeyA" aria-label="向左">←</button>
-        <button data-dir="KeyS" aria-label="向后">↓</button>
-        <button data-dir="KeyD" aria-label="向右">→</button>
-      </div>`;
+      </footer>`;
     document.body.append(dialog);
     let stop;
     function close(next) {
@@ -55,7 +55,7 @@ window.openNightTour = (() => {
     });
     dialog.showModal();
     try {
-      const { startTour } = await import('./tour.mjs?v=gate3');
+      const { startTour } = await import('./tour.mjs?v=touch-jump');
       if (!dialog.isConnected) return;
       stop = await startTour(dialog, area, close);
       if (!dialog.isConnected) stop?.();

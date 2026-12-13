@@ -252,7 +252,7 @@ function castle(scene, m) {
   }
 }
 
-export function buildLake(scene, m, fx, collide, target) {
+export function buildLake(scene, m, fx, collide, target, {reflectionSize = 512} = {}) {
   scene.background = new T.Color(0x111c2f);
   scene.fog = new T.FogExp2(0x263851,.017);
   const moon = mesh(scene,new T.SphereGeometry(2.05,24,16),new T.MeshBasicMaterial({color:0xe0dae0,fog:false}),-32,27,-59,false);
@@ -327,7 +327,7 @@ export function buildLake(scene, m, fx, collide, target) {
   collide(0,2.7,-3.52,9,4,.3);
 
   const lake = new Water(new T.PlaneGeometry(200, 190), {
-    textureWidth: 512, textureHeight: 512, waterNormals: waterNormals(),
+    textureWidth: reflectionSize, textureHeight: reflectionSize, waterNormals: waterNormals(),
     sunDirection: new T.Vector3(-.53,.63,-.51).normalize(), sunColor: 0xc2d8ff,
     waterColor: 0x15283a, distortionScale: 2.25, size: 1.6, fog: true
   });
