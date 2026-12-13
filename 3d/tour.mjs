@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { buildLab, buildLake, world } from './world.mjs?v=touch-jump';
+import { buildLab, buildLake, courtyardOffset, world } from './world.mjs?v=passage1';
 import { createAmbience } from './audio.mjs';
 import { applyIngredient } from './recipe.mjs';
 
@@ -165,9 +165,20 @@ export async function startTour(dialog, area, close) {
     capsule=physics.createCollider(R.ColliderDesc.capsule(.53,.29),player);
     const {m,fx,dust}=world(scene);
     effects={...fx,dust};
-    dust.visible=area==='lab';
     targets=[];
-    models=area==='lake' ? buildLake(scene,m,effects,collider,bindTarget,{reflectionSize:touch?256:512}) : buildLab(scene,m,effects,collider,bindTarget,recipe.ingredients);
+    const lab = buildLab(scene,m,effects,collider,bindTarget,recipe.ingredients);
+    const exterior = new T.Group();
+    exterior.position.copy(courtyardOffset);
+    scene.add(exterior);
+    const outsideCollider = (x,y,z,...shape) =>
+      collider(x,y+courtyardOffset.y,z+courtyardOffset.z,...shape);
+    const outside = buildLake(exterior,m,effects,outsideCollider,bindTarget,{reflectionSize:touch?256:512});
+    scene.background = exterior.background;
+    scene.fog = exterior.fog;
+    const dockSpawn = outside.spawn.add(courtyardOffset);
+    models = {...outside, ...lab, dockSpawn, labSpawn:lab.spawn,
+      spawn: area==='lake' ? dockSpawn : lab.spawn,
+      gateZ: outside.door.position.z + courtyardOffset.z};
     heading.textContent=area==='lake' ? '黑湖' : '魔药教室';
     gate=0; secret=0; ride=0; steps=0; selected=null; held=null; pouring=null; burst=null; hit=null; runeRead=false;
     stepColor.set('#24374e');
@@ -195,13 +206,10 @@ export async function startTour(dialog, area, close) {
       listener=new T.AudioListener();
       camera.add(listener);
       ambience=createAmbience(listener);
-      if(area==='lab'){
-        ambience.source(5.3,.7,3.6,'fire',.60);
+      ambience.source(5.3,.7,3.6,'fire',.60);
         ambience.source(-5.6,4.8,-3.5,'rain',.36);
-      }else{
-        ambience.source(1,18,-11,'bell',.52);
-        ambience.source(-3,.1,12,'rain',.47);
-      }
+      ambience.source(1,17,courtyardOffset.z-11,'bell',.52);
+      ambience.source(-3,-.9,courtyardOffset.z+12,'rain',.47);
     }
     listener.context.resume().catch(()=>{});
     listener.setMasterVolume(.75);
@@ -243,8 +251,10 @@ export async function startTour(dialog, area, close) {
   focus.onclick=()=>approach();
 
   function enterLab(){
-    app.navigateToLocation('potions');
-    loadZone('lab');
+    if (mode==='ride') endRide();
+    positionPlayer(models.labSpawn);
+    yaw = pitch = 0;
+    syncArea(models.labSpawn.z);
   }
 
   function approach(){
@@ -473,18 +483,27 @@ export async function startTour(dialog, area, close) {
     status.textContent = '大门正在开启，向前走入魔药教室。';
   }
 
+  function syncArea(z){
+    const next = z < 8.65 ? 'lab' : z < models.gateZ ? 'passage' : 'lake';
+    if (next === area) return;
+    area = next;
+    const inside = area === 'lab';
+    models.spawn = inside ? models.labSpawn : models.dockSpawn;
+    labShortcut.hidden = inside;
+    focus.hidden = !inside;
+    heading.textContent = inside ? '魔药教室' : area === 'passage' ? '北门拱廊' : '城堡码头';
+    status.textContent = inside ? '走近坩埚，或沿两侧过道探索。' :
+      area === 'passage' ? '红毯通向魔药教室，身后是黑湖。' : '沿石阶可以返回码头。';
+    if (inside && app.State.get().currentLocation !== 'potions') app.navigateToLocation('potions');
+  }
+
   function crossGate(position){
-    const centered = Math.abs(position.x) < 1.36;
-    if (centered && position.z < models.door.position.z + 2.7) openGate();
+    if (Math.abs(position.x) < 1.38 && Math.abs(position.z - models.gateZ) < 2.7) openGate();
     if (models.gateBody && models.door.rotation.y > 1.43) {
       physics.removeCollider(models.gateBody, true);
       models.gateBody = null;
     }
-    if (centered && !models.gateBody && position.z <= models.thresholdZ) {
-      enterLab();
-      return true;
-    }
-    return false;
+    syncArea(position.z);
   }
 
   function interact(hitTarget){
@@ -492,8 +511,6 @@ export async function startTour(dialog, area, close) {
     const {id}=hitTarget;
     if(id==='gate'){
       openGate();
-    }else if(id==='lab'){
-      if(!models.gateBody) enterLab();
     }else if(id==='hidden'){
       secret=1;
       models.hiddenBody.setEnabled(false);
@@ -515,7 +532,7 @@ export async function startTour(dialog, area, close) {
       let object=intersection.object;
       while(object&&!object.userData.action) object=object.parent;
       const result=object?.userData.action;
-      if(!result||(result.id==='gate' && gate) || (result.id==='lab' && models.gateBody)||result.id==='note'&&!secret) continue;
+      if(!result||(result.id==='gate' && gate)||result.id==='note'&&!secret) continue;
       return result;
     }
     return null;
@@ -546,11 +563,11 @@ export async function startTour(dialog, area, close) {
     if(grounded) footDistance+=Math.hypot(delta.x,delta.z);
     if(footDistance>.73&&grounded){
       footDistance=0;
-      if(sound.getAttribute('aria-pressed')==='true') ambience?.step(area==='lab'||camera.position.z<9);
+      if(sound.getAttribute('aria-pressed')==='true') ambience?.step(camera.position.z < courtyardOffset.z + 9);
     }
     const position=player.translation();
     if(position.y < -3){positionPlayer(models.spawn);return;}
-    if (area === 'lake' && crossGate(position)) return;
+    crossGate(position);
     cameraGoal.set(position.x,position.y+.81,position.z);
     camera.position.lerp(cameraGoal,1-Math.exp(-dt*26));
     camera.rotation.set(pitch,yaw,0);
@@ -676,8 +693,8 @@ export async function startTour(dialog, area, close) {
       const z=T.MathUtils.lerp(52,17,T.MathUtils.smoothstep(ride,0,1));
       models.boat.position.set(1.28,-.45+.055*Math.sin(time*2.6),z);
       models.boat.rotation.set(.028*Math.sin(time*2),Math.PI,.036*Math.cos(time*1.8));
-      camera.position.set(1.28,1.15+.055*Math.sin(time*2.6),z+.52);
-      camera.lookAt(-1,4.6,-6);
+      camera.position.set(1.28,1.15+.055*Math.sin(time*2.6),z+.52).add(courtyardOffset);
+      camera.lookAt(-1,3.6,courtyardOffset.z-6);
       if(ride>=1)endRide();
     }else if(mode==='walk')move(dt);
 
@@ -688,15 +705,18 @@ export async function startTour(dialog, area, close) {
       source.f.lookAt(camera.position.x,lens.y,camera.position.z);
       source.light.intensity=source.strength*(.96+.07*Math.sin(time*8+index)+.04*Math.sin(time*19+index*.83));
     }
-    if(area==='lake'){
+    // Skip the reflection pass when the player is looking into the room.
+    models.lake.visible = camera.position.z > models.gateZ || camera.getWorldDirection(lens).z > 0;
+    if(models.lake.visible){
       models.lake.material.uniforms.time.value=reducedMotion()?0:time*.54;
       models.mist.uniforms.time.value=reducedMotion()?0:time;
       if(mode!=='ride'&&!reducedMotion()){
         models.boat.position.y=-.50+.055*Math.sin(time*2.2);
         models.boat.rotation.z=.035*Math.sin(time*1.75);
       }
-      models.door.rotation.y=T.MathUtils.lerp(models.door.rotation.y,gate*Math.PI/2,1-Math.exp(-dt*6));
-    }else {
+    }
+    models.door.rotation.y=T.MathUtils.lerp(models.door.rotation.y,gate*Math.PI/2,1-Math.exp(-dt*6));
+    if(area==='lab' || area==='passage'){
       updatePour();
       updateBurst();
       models.hiddenDoor.rotation.y=T.MathUtils.lerp(models.hiddenDoor.rotation.y,secret*1.50,dt*5);

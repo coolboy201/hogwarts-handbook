@@ -228,17 +228,24 @@ function tower(parent, m, x, base, z, radius, height) {
 }
 
 function castle(scene, m) {
-  for (const [x,z,w,d,h] of [[0,-12,19,12,13],[-13,-13,9,8,9],[14,-14,11,12,10],[4,-25,15,10,17]]) {
-    box(scene,m.stone,x,h/2,z,w,h,d);
+  for (const [x,z,w,d,h] of [[0,-12,19,12,13],[-13,-13,9,8,9],[14,-14,11,12,10],[4,-31,15,10,17]]) {
+    if (x === 0) {
+      // The hall occupies the lower storey. Keep its entrance and vault hollow.
+      box(scene,m.stone,0,11.5,z,w,3,d);
+      for (const side of [-1,1]) box(scene,m.stone,side*7.85,5,z,3.3,10,d);
+    } else {
+      box(scene,m.stone,x,h/2,z,w,h,d);
+    }
     mesh(scene,new T.CylinderGeometry(0,1,1,4,1),m.slate,x,h+2.3,z).scale.set(w*.72,4.8,d*.72);
     scene.children.at(-1).rotation.y = Math.PI/4;
     for (let col = -Math.floor(w/3); col <= Math.floor(w/3); col++) {
+      if (x === 0 && Math.abs(col) < 5) continue;
       for (const level of [h*.26,h*.58]) windowBay(scene,m,x+col*1.28,level,z+d/2-.08,.63,1.55,(col+10)%3!==0);
     }
     for (const side of [-1,1]) box(scene,m.trim,x+side*w*.48,h*.49,z+d/2+.10,.37,h*.98,.53);
     box(scene,m.trim,x,h-.26,z+d/2,w+.20,.26,.73);
   }
-  for (const data of [[-10,0,-8,2.1,16],[9,0,-8,2.3,18],[3,0,-24,3.3,25],[-16,0,-15,1.7,15],[19,0,-15,1.7,13]]) tower(scene,m,...data);
+  for (const data of [[-10,0,-8,2.1,16],[9,0,-8,2.3,18],[3,0,-29,3.3,25],[-16,0,-15,1.7,15],[19,0,-15,1.7,13]]) tower(scene,m,...data);
   const bridge = new T.Group();
   bridge.position.set(-20,0,-1);
   scene.add(bridge);
@@ -249,6 +256,46 @@ function castle(scene, m) {
   box(bridge,m.trim,0,4.10,1,16.2,.22,2.2);
   for (let i=0; i<21; i++) {
     for (const z of [-.05,2.05]) box(bridge,m.stone,i*.75-7.5,4.35,z,.41,.49,.31);
+  }
+}
+
+// Local z = -6 at the inner end of the passage meets the lab at z = 8.65.
+export const courtyardOffset = new T.Vector3(0,-1,14.65);
+
+function buildPassage(scene,m,fx,collide) {
+  const masonry = m.stone.clone();
+  masonry.map = m.stone.map.clone();
+  masonry.map.repeat.set(.26,.32);
+  masonry.bumpMap = m.stone.bumpMap.clone();
+  masonry.bumpMap.repeat.copy(masonry.map.repeat);
+  archWall(scene,masonry,0,-6,11,7,1.62,3.55,3.94);
+  for (const z of [-2.01,-4.11,-5.88]) archTrim(scene,m.trim,0,z,1.62,3.55);
+
+  // Connect the landing to the indoor floor with individually cut flagstones.
+  collide(0,.85,-5.09,3.24,.30,1.82);
+  for (let row=0;row<5;row++) {
+    for (let col=-1;col<=1;col++) {
+      box(scene,m.ground,col*1.075,.951,-4.362-row*.364,1.069,.098,.358);
+    }
+  }
+  const carpet = new T.MeshStandardMaterial({color:0x672834,roughness:.93});
+  box(scene,carpet,0,1.007,-4.12,1.73,.014,3.74);
+  for(const side of [-1,1]) {
+    collide(side*3.02,2.55,-3.93,3.31,5.1,4.14);
+    box(scene,m.brass,side*.75,1.016,-4.12,.03,.006,3.72);
+    box(scene,m.trim,side*1.54,1.13,-4.12,.18,.26,3.76);
+    for(const z of [-3.21,-5.06]) {
+      const x = side*1.38;
+      box(scene,m.iron,side*1.5,2.35,z,.28,.055,.28);
+      box(scene,m.brass,x,2.89,z,.26,.055,.26);
+      for(const dx of [-.11,.11]) for(const dz of [-.11,.11])
+        box(scene,m.iron,x+dx,2.62,z+dz,.016,.53,.016);
+      candle(scene,m,fx,x,2.38,z,5);
+    }
+  }
+  for(const z of [-2.32,-4.11,-5.9]){
+    const ornament=box(scene,m.brass,0,1.018,z,.18,.007,.18);
+    ornament.rotation.y=Math.PI/4;
   }
 }
 
@@ -293,8 +340,7 @@ export function buildLake(scene, m, fx, collide, target, {reflectionSize = 512} 
     5, thickness, Math.hypot(stairRun, rise), slope);
   box(scene, m.stone, 0, rise / 2, landingZ - 4, 9, rise, 8);
   collide(0, rise / 2, landingZ - 4, 9, rise, 8);
-  archWall(scene,m.stone,0,-3.3,11,7,1.62,2.68,1.24);
-  archTrim(scene,m.trim,0,-2.03,1.62,2.68);
+  buildPassage(scene, m, fx, collide);
   for (const x of [-3.75,3.75]) {
     box(scene,m.stone,x,4.4,-2.2,1.35,8.8,2.1);
     windowBay(scene,m,x,4.7,-1.10,.62,1.41);
@@ -306,25 +352,25 @@ export function buildLake(scene, m, fx, collide, target, {reflectionSize = 512} 
     candle(scene,m,fx,x,.89,13.8,16);
   }
 
-  // The portal inside the entry arch leads to the dungeon scene.
   const door = new T.Group();
   door.position.set(-1.58,1,-2.08);
   scene.add(door);
-  const panel = mesh(door,new T.ExtrudeGeometry(pointedOpening(3.16,4.00),{depth:.15,bevelEnabled:false}),m.wood,1.58,0,0);
-  for (let i=0;i<9;i++) box(door,m.trim,.20+i*.34,1.30,.16,.035,2.56,.036);
-  for (const y of [.52,1.7]) box(door,m.iron,1.58,y,.19,2.94,.12,.08);
-  box(door,m.brass,2.79,1.27,.26,.14,.19,.14);
-  const gateBody = collide(0,2.8,-2.08,3.2,3.6,.34);
+  const panel = box(door,m.wood,1.58,1.26,0,3.16,2.52,.13);
+  for (const face of [-1,1]) {
+    for (let i=1;i<9;i++) box(door,m.iron,i*3.16/9,1.26,face*.067,.018,2.52,.012);
+    for (const y of [.38,2.08]) box(door,m.iron,1.58,y,face*.083,3.09,.105,.043);
+    const handle = mesh(door,new T.TorusGeometry(.113,.022,8,24),m.brass,2.78,1.19,face*.13);
+    handle.rotation.y = face*.15;
+  }
+  const gateBody = collide(0,2.26,-2.08,3.2,2.52,.23);
   target(panel,'推开城堡大门','gate');
-  const portal = box(scene,m.dark,0,2.65,-3.21,2.7,3.3,.09);
-  target(portal,'进入地下魔药教室','lab');
 
   // Invisible shoreline boundaries limit the walkable dock and court.
   for (const x of [-2.64,2.64]) collide(x,.7,9.4,.25,3,11.2);
   for (const x of [-4.42,4.42]) collide(x,2,.9,.28,4,9);
-  for (const x of [-2.88,2.88]) collide(x,2.5,-2.60,3.04,5,1.62);
+
   collide(0,1.2,14.98,5.5,3,.2);
-  collide(0,2.7,-3.52,9,4,.3);
+
 
   const lake = new Water(new T.PlaneGeometry(200, 190), {
     textureWidth: reflectionSize, textureHeight: reflectionSize, waterNormals: waterNormals(),
@@ -348,7 +394,7 @@ export function buildLake(scene, m, fx, collide, target, {reflectionSize = 512} 
   boat.position.set(1.28,-.50,17);
   boat.rotation.y=Math.PI;
   scene.add(boat);
-  return { lake, boat, mist: mist(scene), door, gateBody, thresholdZ: door.position.z - .38, spawn: new T.Vector3(0,1.68,12.8) };
+  return { lake, boat, mist: mist(scene), door, gateBody,  spawn: new T.Vector3(0,1.68,12.8) };
 }
 
 function table(scene,m,x,z,w,d) {
@@ -459,8 +505,9 @@ export function buildLab(scene,m,fx,collide,target,ingredients) {
     const rib = mesh(scene,new T.TorusGeometry(5.7,.14,7,45,Math.PI),m.trim,0,3.1,z);
     rib.castShadow=false;
   }
-  box(scene,m.stone,0,3.3,8.65,12,6.8,.36);
-  collide(0,2.7,8.65,12,5.4,.40);
+  archWall(scene,m.stone,0,8.46,12.4,9.1,1.62,2.55,.19);
+  archTrim(scene,m.trim,0,8.43,1.62,2.55);
+  for (const side of [-1,1]) collide(side*3.72,2.7,8.55,4.56,5.4,.21);
   archWall(scene,m.stone,0,-6.54,12,7,1.1,2.42,.4);
   archTrim(scene,m.trim,0,-6.07,1.10,2.42);
   for (const x of [-3.55,3.55]) {
