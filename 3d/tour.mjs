@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { buildLab, buildLake, world } from './world.mjs';
+import { buildLab, buildLake, world } from './world.mjs?v=lip2';
 import { createAmbience } from './audio.mjs';
 import { applyIngredient } from './recipe.mjs';
 
@@ -229,7 +229,7 @@ export async function startTour(dialog, area, close) {
   function dropHeld(){
     if(!held) return;
     const data=held.userData.home;
-    scene.add(held);
+    held.userData.bottle.cork.visible = true;
     held.position.copy(data.position);
     held.rotation.copy(data.rotation);
     held=null;
@@ -263,8 +263,7 @@ export async function startTour(dialog, area, close) {
     selected=recipe.ingredients[index];
     held=models.bottles[index].body;
     held.userData.home={position:held.position.clone(),rotation:held.rotation.clone()};
-    camera.add(held);
-    held.position.set(innerWidth<700?-.24:-.34,-.40,-1.55);
+    held.position.set(camera.aspect < .8 ? -.03 : -.24, 1.97, -.30);
     held.rotation.set(.24,-.20,-.10);
     renderBench();
   }
@@ -330,34 +329,63 @@ export async function startTour(dialog, area, close) {
 
   function pour(){
     if(!selected||pouring)return;
-    pouring={
-      start:time, from:held.position.clone(), rotation:held.rotation.clone(),
-      to:camera.worldToLocal(new T.Vector3(.26,1.57,-1.63)),
-      result:applyIngredient(recipe,steps,selected.id), applied:false,
+    const { halfHeight, cork } = held.userData.bottle;
+    const home = held.userData.home.position;
+    const pot = models.cauldron.position;
+    // Keep even the widest shoulder above the rim while rotating.
+    const lip = new T.Vector3(pot.x - .08, pot.y + .93, pot.z);
+    pouring = {
+      start: time,
+      from: held.position.clone(),
+      rotation: held.quaternion.clone(),
+      upright: new T.Quaternion(),
+      lip,
+      overPot: lip.clone().add(new T.Vector3(0, halfHeight, 0)),
+      overSlot: new T.Vector3(home.x, lip.y + halfHeight, home.z),
+      result: applyIngredient(recipe, steps, selected.id),
+      applied: false,
     };
+    cork.visible = false;
     panel.querySelectorAll('button').forEach(btn=>{btn.disabled=true;});
   }
 
   function updatePour(){
     if(!pouring)return;
-    const p=pouring;
-    const t=(time-p.start)/(reducedMotion()?.35:1.25);
-    const moved=T.MathUtils.smoothstep(t,0,.40);
-    held.position.lerpVectors(p.from,p.to,moved);
-    held.rotation.z=p.rotation.z-T.MathUtils.smoothstep(t,.16,.64)*1.98;
-    models.stream.visible=t>.27&&t<.76;
-    if(models.stream.visible){
-      const start=held.localToWorld(lens.set(0,.48,0));
-      const positions=models.stream.geometry.attributes.position;
-      for(let i=0;i<positions.count;i++){
-        const f=(t*2.9+i*.071)%1;
-        const spread=Math.sin(f*Math.PI)*.031;
+    const p = pouring;
+    const t = Math.min(1, (time - p.start) / (reducedMotion() ? .55 : 1.85));
+    const phase = (a, b) => T.MathUtils.smoothstep(t, a, b);
+    const { halfHeight } = held.userData.bottle;
+    // First undo any inspection rotation in free space, then cross the rack.
+    if (t < .15) {
+      held.quaternion.slerpQuaternions(p.rotation, p.upright, phase(0, .15));
+    } else if (t < .33) {
+      held.quaternion.identity();
+      held.position.lerpVectors(p.from, p.overPot, phase(.15, .33));
+    } else if (t < .76) {
+      const tilt = 2.12 * (phase(.33, .49) - phase(.63, .76));
+      held.rotation.set(0, 0, -tilt);
+      held.position.copy(p.overPot);
+      held.position.x -= halfHeight * Math.sin(tilt);
+    } else {
+      held.quaternion.identity();
+      held.userData.bottle.cork.visible = true;
+      held.position.lerpVectors(p.overPot, p.overSlot, phase(.76, .90));
+      held.position.lerp(held.userData.home.position, phase(.90, 1));
+    }
+    models.stream.visible = t >= .46 && t < .65;
+    if (models.stream.visible) {
+      const positions = models.stream.geometry.attributes.position;
+      const surface = models.liquid.getWorldPosition(lens);
+      const mouth = held.localToWorld(p.lip.set(0, halfHeight, 0));
+      for (let i = 0; i < positions.count; i++) {
+        const f = (t * 9 + i * .071) % 1;
+        const spread = Math.sin(f * Math.PI) * .018;
         positions.setXYZ(i,
-          T.MathUtils.lerp(start.x,0,f)+Math.sin(i*18.7)*spread,
-          T.MathUtils.lerp(start.y,1.41,f*f),
-          T.MathUtils.lerp(start.z,-1.82,f)+Math.cos(i*19.2)*spread);
+          T.MathUtils.lerp(mouth.x, surface.x, f) + Math.sin(i * 18.7) * spread,
+          T.MathUtils.lerp(mouth.y, surface.y, f * f),
+          T.MathUtils.lerp(mouth.z, surface.z, f) + Math.cos(i * 19.2) * spread);
       }
-      positions.needsUpdate=true;
+      positions.needsUpdate = true;
       models.stream.material.color.set(selected.color);
     }
     if(t>.53&&!p.applied){

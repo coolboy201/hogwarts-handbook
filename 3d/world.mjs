@@ -392,7 +392,7 @@ function bottle(parent,m,ingredient,index) {
   parent.add(body);
   const glass = mesh(body,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),28),m.glass,0,0,0,false);
   const contents = mesh(body,new T.CylinderGeometry(neck*1.48,neck*1.26,.19,20),tint,0,.115,0);
-  mesh(body,new T.CylinderGeometry(neck*.85,neck*.93,.080,14),m.wood,0,h+.014,0);
+  const cork = mesh(body,new T.CylinderGeometry(neck*.85,neck*.93,.080,14),m.wood,0,h+.014,0);
   mesh(body,new T.TorusGeometry(neck,.012,6,24),m.brass,0,h-.036,0).rotation.x=Math.PI/2;
   const paper = new T.MeshStandardMaterial({map:letterMap(ingredient.name,'#2e241b'),roughness:.90,side:T.DoubleSide});
   mesh(body,new T.PlaneGeometry(.25,.085),paper,0,.23,.169,false);
@@ -403,6 +403,11 @@ function bottle(parent,m,ingredient,index) {
       leaf.rotation.z=(l-1.5)*.66;
     }
   }
+  // Rotate inspection around the middle, and pour around the actual lip.
+  const halfHeight = h / 2;
+  for (const part of body.children) part.position.y -= halfHeight;
+  body.position.y = .98 + halfHeight;
+  body.userData.bottle = { halfHeight, cork };
   return { body, glass, contents };
 }
 
@@ -536,7 +541,7 @@ export function buildLab(scene,m,fx,collide,target,ingredients) {
     target(model.body,'检查'+ingredient.name,ingredient.id);
     return model;
   });
-  return {bottles,liquid,rune,stream,reactionLight,hiddenDoor,hiddenBody,spawn:new T.Vector3(.1,1.66,4.6)};
+  return {bottles,cauldron,liquid,rune,stream,reactionLight,hiddenDoor,hiddenBody,spawn:new T.Vector3(.1,1.66,4.6)};
 }
 
 export function world(scene) {
