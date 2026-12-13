@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { buildLab, buildLake, world } from './world.mjs?v=lip2';
+import { buildLab, buildLake, world } from './world.mjs?v=gate3';
 import { createAmbience } from './audio.mjs';
 import { applyIngredient } from './recipe.mjs';
 
@@ -71,8 +71,10 @@ export async function startTour(dialog, area, close) {
     if(document.pointerLockElement===canvas) document.exitPointerLock();
   }
 
-  function collider(x,y,z,w,h,d){
-    return physics.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(x,y,z));
+  function collider(x,y,z,w,h,d,tilt=0){
+    const shape = R.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(x,y,z);
+    if (tilt) shape.setRotation({x: Math.sin(tilt/2), y: 0, z: 0, w: Math.cos(tilt/2)});
+    return physics.createCollider(shape);
   }
 
   function bindTarget(object,label,id){
@@ -144,7 +146,7 @@ export async function startTour(dialog, area, close) {
     query('.night-crosshair').hidden=mode!=='walk';
     pad.hidden=!coarse || mode!=='walk';
     help.textContent=mode==='ride' ? '你可以随时跳过这段渡船。' : walkHelp();
-    status.textContent=area==='lake' ? (boat?'前方的塔楼已经亮灯。':'沿码头石阶上行，靠近木门后推门。') : '走向烛光下的操作台。也可以沿两侧过道寻找藏室。';
+    status.textContent=area==='lake' ? (boat?'前方的塔楼已经亮灯。':'沿石阶直走，靠近大门会自动开门。') : '走向烛光下的操作台。也可以沿两侧过道寻找藏室。';
     if(sound.getAttribute('aria-pressed')==='true') enableSound();
   }
 
@@ -184,7 +186,7 @@ export async function startTour(dialog, area, close) {
     positionPlayer(models.spawn);
     camera.rotation.set(-.025,0,0);
     heading.textContent='城堡码头';
-    status.textContent='沿码头石阶上行，靠近木门后推门。';
+    status.textContent='沿石阶直走，靠近大门会自动开门。';
     help.textContent=walkHelp();
     skip.hidden=true;
     walk.hidden=coarse;
@@ -430,15 +432,33 @@ export async function startTour(dialog, area, close) {
     }
   }
 
+  function openGate(){
+    if (gate) return;
+    gate = 1;
+    status.textContent = '大门正在开启，向前走入魔药教室。';
+  }
+
+  function crossGate(position){
+    const centered = Math.abs(position.x) < 1.36;
+    if (centered && position.z < models.door.position.z + 2.7) openGate();
+    if (models.gateBody && models.door.rotation.y > 1.43) {
+      physics.removeCollider(models.gateBody, true);
+      models.gateBody = null;
+    }
+    if (centered && !models.gateBody && position.z <= models.thresholdZ) {
+      enterLab();
+      return true;
+    }
+    return false;
+  }
+
   function interact(hitTarget){
     if(!hitTarget)return;
     const {id}=hitTarget;
     if(id==='gate'){
-      gate=1;
-      models.gateBody.setEnabled(false);
-      status.textContent='北门已开。走到拱门里，可进入地下教室。';
+      openGate();
     }else if(id==='lab'){
-      if(gate) enterLab();
+      if(!models.gateBody) enterLab();
     }else if(id==='hidden'){
       secret=1;
       models.hiddenBody.setEnabled(false);
@@ -460,7 +480,7 @@ export async function startTour(dialog, area, close) {
       let object=intersection.object;
       while(object&&!object.userData.action) object=object.parent;
       const result=object?.userData.action;
-      if(!result||result.id==='lab'&&!gate||result.id==='note'&&!secret) continue;
+      if(!result||(result.id==='gate' && gate) || (result.id==='lab' && models.gateBody)||result.id==='note'&&!secret) continue;
       return result;
     }
     return null;
@@ -488,6 +508,7 @@ export async function startTour(dialog, area, close) {
     }
     const position=player.translation();
     if(position.y < -3){positionPlayer(models.spawn);return;}
+    if (area === 'lake' && crossGate(position)) return;
     cameraGoal.set(position.x,position.y+.81,position.z);
     camera.position.lerp(cameraGoal,1-Math.exp(-dt*26));
     camera.rotation.set(pitch,yaw,0);
@@ -574,7 +595,7 @@ export async function startTour(dialog, area, close) {
         models.boat.position.y=-.50+.055*Math.sin(time*2.2);
         models.boat.rotation.z=.035*Math.sin(time*1.75);
       }
-      models.door.rotation.y=T.MathUtils.lerp(models.door.rotation.y,gate*1.47,dt*5);
+      models.door.rotation.y=T.MathUtils.lerp(models.door.rotation.y,gate*Math.PI/2,1-Math.exp(-dt*6));
     }else {
       updatePour();
       updateBurst();

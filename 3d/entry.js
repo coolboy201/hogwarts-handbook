@@ -55,7 +55,7 @@ window.openNightTour = (() => {
     });
     dialog.showModal();
     try {
-      const { startTour } = await import('./tour.mjs?v=lip2');
+      const { startTour } = await import('./tour.mjs?v=gate3');
       if (!dialog.isConnected) return;
       stop = await startTour(dialog, area, close);
       if (!dialog.isConnected) stop?.();

@@ -274,13 +274,25 @@ export function buildLake(scene, m, fx, collide, target) {
   box(scene,m.stone,0,-.36,10.4,5.0,.72,9.0);
   collide(0,-.36,10.4,5,.72,9);
   for(let i=0;i<21;i++) box(scene,m.wood,0,.022,9.12+i*.27,4.96,.045,.259);
-  for (let index=0;index<6;index++) {
-    const y=index*.18+.09, z=5.5-index*.36;
-    box(scene,m.trim,0,y/2,z,4.5,y,.38);
-    collide(0,y/2,z,4.5,y,.38);
+  // Share the landing edge with the last tread. A smooth collision surface
+  // keeps the capsule from catching on risers, even on short frames.
+  const landingZ = 3.82;
+  const stairRun = 2.16;
+  const rise = 1;
+  const count = 6;
+  const tread = stairRun / count;
+  for (let index = 0; index < count; index++) {
+    const y = rise * (index + 1) / count;
+    const z = landingZ + stairRun - (index + .5) * tread;
+    box(scene, m.trim, 0, y / 2, z, 5, y, tread);
   }
-  box(scene,m.stone,0,.50,-.18,9,1,8);
-  collide(0,.5,.55,9,1,8);
+  const slope = Math.atan2(rise, stairRun);
+  const thickness = .12;
+  collide(0, rise / 2 - thickness / 2 * Math.cos(slope),
+    landingZ + stairRun / 2 - thickness / 2 * Math.sin(slope),
+    5, thickness, Math.hypot(stairRun, rise), slope);
+  box(scene, m.stone, 0, rise / 2, landingZ - 4, 9, rise, 8);
+  collide(0, rise / 2, landingZ - 4, 9, rise, 8);
   archWall(scene,m.stone,0,-3.3,11,7,1.62,2.68,1.24);
   archTrim(scene,m.trim,0,-2.03,1.62,2.68);
   for (const x of [-3.75,3.75]) {
@@ -308,9 +320,9 @@ export function buildLake(scene, m, fx, collide, target) {
   target(portal,'进入地下魔药教室','lab');
 
   // Invisible shoreline boundaries limit the walkable dock and court.
-  for (const x of [-2.64,2.64]) collide(x,.7,10.3,.25,3,9.5);
+  for (const x of [-2.64,2.64]) collide(x,.7,9.4,.25,3,11.2);
   for (const x of [-4.42,4.42]) collide(x,2,.9,.28,4,9);
-  for (const x of [-2.88,2.88]) collide(x,2.5,-2,2.45,5,.55);
+  for (const x of [-2.88,2.88]) collide(x,2.5,-2.60,3.04,5,1.62);
   collide(0,1.2,14.98,5.5,3,.2);
   collide(0,2.7,-3.52,9,4,.3);
 
@@ -336,7 +348,7 @@ export function buildLake(scene, m, fx, collide, target) {
   boat.position.set(1.28,-.50,17);
   boat.rotation.y=Math.PI;
   scene.add(boat);
-  return { lake, boat, mist: mist(scene), door, gateBody, spawn: new T.Vector3(0,1.68,12.8) };
+  return { lake, boat, mist: mist(scene), door, gateBody, thresholdZ: door.position.z - .38, spawn: new T.Vector3(0,1.68,12.8) };
 }
 
 function table(scene,m,x,z,w,d) {
