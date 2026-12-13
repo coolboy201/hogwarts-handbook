@@ -281,10 +281,12 @@ function buildPassage(scene,m,fx,collide) {
   const carpet = new T.MeshStandardMaterial({color:0x672834,roughness:.93});
   box(scene,carpet,0,1.007,-4.12,1.73,.014,3.74);
   for(const side of [-1,1]) {
-    collide(side*3.02,2.55,-3.93,3.31,5.1,4.14);
+    collide(side*3.02,2.55,-3.93,3.66,5.1,4.14);
     box(scene,m.brass,side*.75,1.016,-4.12,.03,.006,3.72);
     box(scene,m.trim,side*1.54,1.13,-4.12,.18,.26,3.76);
-    for(const z of [-3.21,-5.06]) {
+    // The inward-opening leaf rests against the left wall.
+    const lanterns = side < 0 ? [-5.56] : [-3.21,-5.06];
+    for(const z of lanterns) {
       const x = side*1.38;
       box(scene,m.iron,side*1.5,2.35,z,.28,.055,.28);
       box(scene,m.brass,x,2.89,z,.26,.055,.26);
@@ -353,13 +355,14 @@ export function buildLake(scene, m, fx, collide, target, {reflectionSize = 512} 
   }
 
   const door = new T.Group();
-  door.position.set(-1.58,1,-2.08);
+  door.position.set(-1.34,1.025,-2.08);
   scene.add(door);
-  const panel = box(door,m.wood,1.58,1.26,0,3.16,2.52,.13);
+  const panel = box(door,m.wood,1.34,1.245,0,2.68,2.49,.13);
+  for (const side of [-1,1]) box(scene,m.wood,side*1.48,2.27,-2.18,.28,2.54,.14);
   for (const face of [-1,1]) {
-    for (let i=1;i<9;i++) box(door,m.iron,i*3.16/9,1.26,face*.067,.018,2.52,.012);
-    for (const y of [.38,2.08]) box(door,m.iron,1.58,y,face*.083,3.09,.105,.043);
-    const handle = mesh(door,new T.TorusGeometry(.113,.022,8,24),m.brass,2.78,1.19,face*.13);
+    for (let i=1;i<9;i++) box(door,m.iron,i*2.68/9,1.26,face*.067,.018,2.52,.012);
+    for (const y of [.38,2.08]) box(door,m.iron,1.34,y,face*.083,2.61,.105,.043);
+    const handle = mesh(door,new T.TorusGeometry(.113,.022,8,24),m.brass,2.32,1.19,face*.13);
     handle.rotation.y = face*.15;
   }
   const gateBody = collide(0,2.26,-2.08,3.2,2.52,.23);

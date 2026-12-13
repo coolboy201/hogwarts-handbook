@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { buildLab, buildLake, courtyardOffset, world } from './world.mjs?v=passage1';
+import { buildLab, buildLake, courtyardOffset, world } from './world.mjs?v=passage2';
 import { createAmbience } from './audio.mjs';
 import { applyIngredient } from './recipe.mjs';
 
