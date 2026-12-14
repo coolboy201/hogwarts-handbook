@@ -1,39 +1,82 @@
 /* ============================================================
-   js/three/sceneLake.js — 场景一：黑湖与霍格沃茨城堡外观 + 10秒渡湖镜头
+   js/three/sceneLake.js — 场景一：黑湖与霍格沃茨城堡远景、层叠山脊、岸线松林与 10 秒渡湖镜头
    ============================================================ */
 (function () {
   window.HogwartsApp = window.HogwartsApp || {};
 
   function createLakeScene(THREE, textures, options) {
     const isMobile = Boolean(options && options.isMobile);
+    const lowSpec = (options && options.quality === 'low') || isMobile;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x162231);
-    scene.fog = new THREE.FogExp2(0x182536, isMobile ? 0.014 : 0.011);
+    scene.background = new THREE.Color(0x111d2b);
+    scene.fog = new THREE.FogExp2(0x142232, lowSpec ? 0.012 : 0.0095);
 
-    // 冷蓝夜色天光 + 远景月光方向光
-    const hemi = new THREE.HemisphereLight(0x526f8f, 0x101822, 0.72);
+    const hemi = new THREE.HemisphereLight(0x5e7ea3, 0x101822, 0.78);
     scene.add(hemi);
 
-    const moonLight = new THREE.DirectionalLight(0x8fb2d9, 0.9);
+    const moonLight = new THREE.DirectionalLight(0x9abde6, 1.05);
     moonLight.position.set(-28, 36, 22);
     scene.add(moonLight);
 
-    // 远处城堡整体微弱暖光晕
     const castleWarmGlow = new THREE.PointLight(0xeab862, 1.5, 48);
     castleWarmGlow.position.set(6, 15, -24);
     scene.add(castleWarmGlow);
 
-    // 1. 远景与中景：真实 3D 霍格沃茨城堡、跨谷石桥、临水拱门
+    // 1. 中景：重建后的多高度哥特式霍格沃茨城堡、飞扶壁、跨谷石桥与临水拱门
     const castle = window.HogwartsApp.Models.createHogwartsCastle(THREE, textures);
     castle.position.set(0, 0, -34);
     scene.add(castle);
 
-    // 2. 黑湖水面（带柔和起伏与随水波断开的窗光倒影条）
-    const waterGeo = new THREE.PlaneGeometry(180, 160, isMobile ? 18 : 36, isMobile ? 18 : 36);
+    // 1B. 远景：层叠远山、岸线松林与缓慢漂移的夜云
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x162436, roughness: 0.96, metalness: 0.02 });
+    [
+      [-62, 12, -62, 34, 30],
+      [-12, 15, -82, 42, 36],
+      [44,  13, -74, 38, 34],
+      [74,  10, -40, 28, 25],
+      [-64, 9,  -12, 26, 22]
+    ].forEach(function (r) {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r[3], r[4], 7), ridgeMat);
+      m.position.set(r[0], r[1], r[2]);
+      m.scale.set(1.35, 1, 0.95);
+      scene.add(m);
+    });
+
+    const pineCount = lowSpec ? 22 : 44;
+    const pineInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1.4, 4.8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x162926, roughness: 0.9 }),
+      pineCount
+    );
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < pineCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const px = side * (16 + (i % 6) * 4.8);
+      const pz = -36 + Math.floor(i / 2) * 2.4;
+      const ps = 0.8 + (i % 4) * 0.22;
+      dummy.position.set(px, 1.8 * ps, pz);
+      dummy.scale.set(ps, ps, ps);
+      dummy.updateMatrix();
+      pineInst.setMatrixAt(i, dummy.matrix);
+    }
+    scene.add(pineInst);
+
+    const clouds = [];
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0x5d799a, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+    for (let c = 0; c < (lowSpec ? 3 : 5); c++) {
+      const cl = new THREE.Mesh(new THREE.PlaneGeometry(34, 8.5), cloudMat);
+      cl.position.set(-40 + c * 20, 27 + (c % 2) * 4, -52);
+      cl.userData = { baseX: cl.position.x, speed: 0.35 + (c % 3) * 0.12 };
+      scene.add(cl);
+      clouds.push(cl);
+    }
+
+    // 2. 黑湖水面（克制反光，不发白刺眼）
+    const waterGeo = new THREE.PlaneGeometry(180, 160, lowSpec ? 18 : 36, lowSpec ? 18 : 36);
     const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x0f1c29,
-      roughness: 0.16,
-      metalness: 0.65
+      color: 0x0d1b29,
+      roughness: 0.24,
+      metalness: 0.52
     });
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
@@ -45,13 +88,13 @@
     const reflPositions = [-6, 0, 5.5, 9, 13.5];
     reflPositions.forEach(function (rx, idx) {
       const stripGroup = new THREE.Group();
-      for (let s = 0; s < (isMobile ? 4 : 7); s++) {
+      for (let s = 0; s < (lowSpec ? 4 : 7); s++) {
         const seg = new THREE.Mesh(
           new THREE.PlaneGeometry(0.9 + (s % 2) * 0.4, 1.3),
           new THREE.MeshBasicMaterial({
-            color: 0xf0be66,
+            color: 0xe6b562,
             transparent: true,
-            opacity: 0.28 - s * 0.03,
+            opacity: 0.22 - s * 0.025,
             depthWrite: false
           })
         );
@@ -66,12 +109,12 @@
 
     // 3. 缓慢掠过桥墩与湖面的低雾带
     const mistBands = [];
-    const mistCount = isMobile ? 3 : 6;
+    const mistCount = lowSpec ? 3 : 6;
     for (let i = 0; i < mistCount; i++) {
       const mistMat = new THREE.MeshBasicMaterial({
         color: 0x8ea6be,
         transparent: true,
-        opacity: 0.11,
+        opacity: 0.10,
         depthWrite: false
       });
       const mist = new THREE.Mesh(new THREE.PlaneGeometry(26, 3.6), mistMat);
@@ -94,7 +137,6 @@
       metalness: 0.1
     });
 
-    // 码头石平台与湿石阶
     const dockPlatform = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.1, 4.6), wetStoneMat);
     dockPlatform.position.set(0, 0.45, 0);
     dockGroup.add(dockPlatform);
@@ -105,12 +147,10 @@
       dockGroup.add(step);
     }
 
-    // 近景精雕：码头系船柱
     const bollard = window.HogwartsApp.Models.createMooringBollard(THREE, textures);
     bollard.position.set(-2.6, 0.98, 1.45);
     dockGroup.add(bollard);
 
-    // 码头暖光提灯（靠岸前照亮船沿）
     const lampPost = new THREE.Mesh(
       new THREE.CylinderGeometry(0.05, 0.06, 2.4, 8),
       new THREE.MeshStandardMaterial({ color: 0x22272c, metalness: 0.8, roughness: 0.5 })
@@ -131,7 +171,7 @@
 
     scene.add(dockGroup);
 
-    // 5. 摇晃的木船（船头在镜头前部可见，靠岸时船沿被码头灯照亮）
+    // 5. 摇晃的木船
     const boatGroup = new THREE.Group();
     const boatWoodMat = new THREE.MeshStandardMaterial({
       map: textures.aged_wood_bench || null,
@@ -142,7 +182,6 @@
     const hull = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.45, 3.8), boatWoodMat);
     hull.position.set(0, 0.16, 0);
     boatGroup.add(hull);
-    // 船头尖端与两侧船沿
     const bow = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.25, 4), boatWoodMat);
     bow.rotation.x = -Math.PI / 2;
     bow.rotation.z = Math.PI / 4;
@@ -164,8 +203,7 @@
     boatGroup.position.set(0, 0.08, 18);
     scene.add(boatGroup);
 
-    // 镜头状态
-    let mode = 'landing'; // 'landing' | 'crossing'
+    let mode = 'landing';
     let crossingElapsed = 0;
     const CROSSING_DURATION = 10.0;
     let onCrossingDone = null;
@@ -192,20 +230,19 @@
     }
 
     function update(dt, elapsed, camera, reducedMotion) {
-      // 水面波动与窗光倒影闪烁
       const waterPos = water.geometry.attributes.position;
       if (!reducedMotion && waterPos) {
         for (let i = 0; i < waterPos.count; i++) {
           const x = waterPos.getX(i);
           const y = waterPos.getY(i);
-          const wave = Math.sin(x * 0.22 + elapsed * 1.3) * 0.07 + Math.cos(y * 0.18 + elapsed * 1.1) * 0.06;
+          const wave = Math.sin(x * 0.22 + elapsed * 1.3) * 0.065 + Math.cos(y * 0.18 + elapsed * 1.1) * 0.055;
           waterPos.setZ(i, wave);
         }
         waterPos.needsUpdate = true;
       }
 
       reflections.forEach(function (seg) {
-        seg.position.x = seg.userData.baseX + Math.sin(elapsed * 1.5 + seg.userData.phase) * (reducedMotion ? 0.02 : 0.22);
+        seg.position.x = seg.userData.baseX + Math.sin(elapsed * 1.5 + seg.userData.phase) * (reducedMotion ? 0.02 : 0.20);
       });
 
       mistBands.forEach(function (m) {
@@ -214,7 +251,12 @@
         }
       });
 
-      // 码头灯轻微呼吸感
+      clouds.forEach(function (cl) {
+        if (!reducedMotion) {
+          cl.position.x = cl.userData.baseX + Math.sin(elapsed * 0.05 * cl.userData.speed) * 9.0;
+        }
+      });
+
       dockLanternLight.intensity = 2.3 + Math.sin(elapsed * 2.8) * 0.18;
 
       if (mode === 'landing') {
@@ -226,7 +268,6 @@
       } else if (mode === 'crossing') {
         crossingElapsed += dt;
         const t = Math.min(1, crossingElapsed / CROSSING_DURATION);
-        // 平滑缓动：从 z = 18 贴水驶向码头 z = -10.8
         const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
         const boatZ = 18 + (-10.8 - 18) * ease;
         const boatX = Math.sin(ease * Math.PI) * 1.1;
@@ -234,7 +275,6 @@
         boatGroup.rotation.z = reducedMotion ? 0 : Math.sin(elapsed * 1.6) * 0.032;
         boatGroup.rotation.x = reducedMotion ? 0 : Math.cos(elapsed * 1.3) * 0.018;
 
-        // 贴水船头视角，前半段仰望城堡，靠岸前逐渐转向湿石台阶与系船柱
         camera.position.set(boatX, 1.48 + (reducedMotion ? 0 : Math.sin(elapsed * 1.9) * 0.04), boatZ + 0.35);
         const lookY = 10.5 * (1 - ease * 0.74) + 1.8 * (ease * 0.74);
         const lookZ = -34 * (1 - ease * 0.55) + (-15.5) * (ease * 0.55);

@@ -2378,35 +2378,61 @@ body.has-webgl .landing-backdrop {
   background: rgba(196, 154, 78, 0.35);
 }
 
+.quest-tracker-pill.is-updated {
+  animation: questPulse 0.9s ease-out;
+}
+
+@keyframes questPulse {
+  0% { border-color: rgba(122, 198, 255, 0.95); box-shadow: 0 0 0 0 rgba(122, 198, 255, 0.45); }
+  100% { border-color: rgba(196, 158, 86, 0.48); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
+}
+
 .patrol-log-panel {
   max-width: 520px;
 }
 
 .patrol-log-paper {
   position: relative;
-  min-height: 195px;
+  min-height: 205px;
   padding: 22px 20px;
-  border-radius: 10px;
-  background: linear-gradient(155deg, #e7d9b8 0%, #d3c097 100%);
+  border-radius: 8px 8px 16px 8px;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(255, 224, 158, 0.34), transparent 55%),
+    linear-gradient(155deg, #ebe0c2 0%, #d4c094 78%, #bea677 100%);
   border: 2px solid #8a6c3b;
   color: #2b1f12;
   overflow: hidden;
-  box-shadow: inset 0 0 28px rgba(56, 38, 18, 0.25);
+  box-shadow:
+    inset 0 0 32px rgba(56, 38, 18, 0.28),
+    inset -12px -12px 18px rgba(74, 52, 24, 0.24),
+    0 8px 22px rgba(0, 0, 0, 0.36);
+}
+
+.patrol-log-paper::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(135deg, rgba(112, 84, 46, 0.24) 0%, rgba(242, 230, 200, 0.85) 52%, rgba(92, 68, 36, 0.45) 100%);
+  border-top-left-radius: 6px;
+  pointer-events: none;
 }
 
 .wet-soak-overlay {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 45%, rgba(92, 172, 232, 0.45), rgba(32, 86, 134, 0.12) 65%, transparent 100%);
+  background: radial-gradient(circle at 48% 52%, rgba(86, 168, 232, 0.34) 0%, rgba(56, 134, 198, 0.22) 44%, rgba(36, 94, 148, 0.32) 52%, transparent 64%);
   opacity: 0;
-  transform: scale(0.4);
-  transition: opacity 0.9s ease, transform 1.2s ease;
+  transform: scale(0.28);
+  transition: opacity 0.85s ease, transform 1.25s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
 .patrol-log-paper.is-soaking .wet-soak-overlay {
   opacity: 1;
-  transform: scale(1.15);
+  transform: scale(1.22);
 }
 
 .patrol-log-hint {
@@ -2430,19 +2456,45 @@ body.has-webgl .landing-backdrop {
   line-height: 1.65;
   color: #1f3954;
   opacity: 0;
-  filter: blur(4px);
-  transition: opacity 0.85s ease, filter 0.85s ease;
+  filter: blur(3px);
+  clip-path: inset(0 100% 0 0);
+  transition: opacity 0.7s ease, filter 0.75s ease, clip-path 0.85s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .reveal-line.is-visible {
   opacity: 1;
   filter: blur(0);
+  clip-path: inset(0 0 0 0);
 }
 
 .reveal-line.reveal-key {
   font-weight: 700;
-  color: #164b7a;
-  text-shadow: 0 0 10px rgba(96, 182, 255, 0.45);
+  color: #14446e;
+  text-shadow: 0 0 10px rgba(96, 182, 255, 0.42);
+}
+
+.patrol-readable-card {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(16, 26, 38, 0.94);
+  border: 1px solid rgba(122, 198, 255, 0.5);
+  color: #eef4fa;
+}
+
+.readable-card-tag {
+  display: inline-block;
+  font-size: 11px;
+  color: #9dd4ff;
+  margin-bottom: 4px;
+  letter-spacing: 0.06em;
+}
+
+.patrol-readable-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: 600;
 }
 
 .patrol-log-actions {
@@ -2478,4 +2530,166 @@ body.has-webgl .landing-backdrop {
     font-size: 12px;
     padding: 5px 10px;
   }
+}
+
+/* ================= 第七版：自由探索入口、指针锁定恢复条、可折叠支线栏与开发模式 ================= */
+.direct-explore-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  pointer-events: auto;
+}
+
+.direct-explore-btn {
+  min-width: 240px;
+}
+
+.direct-explore-sub {
+  font-size: 12.5px;
+  color: rgba(242, 232, 213, 0.85);
+  text-shadow: 0 2px 10px rgba(6, 10, 18, 0.82);
+}
+
+.quest-tracker-pill {
+  pointer-events: auto;
+}
+
+.quest-collapse-btn {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(202, 161, 87, 0.45);
+  background: rgba(25, 40, 59, 0.72);
+  color: var(--brass-300);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.quest-collapse-btn:hover {
+  background: rgba(36, 55, 79, 0.95);
+}
+
+.quest-tracker-pill.is-collapsed .quest-objective-text {
+  display: none;
+}
+
+.pointer-lock-resume-bar {
+  position: fixed;
+  top: calc(106px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 66;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 16px;
+  border-radius: 999px;
+  background: rgba(12, 20, 31, 0.88);
+  border: 1px solid rgba(229, 198, 133, 0.55);
+  box-shadow: var(--shadow-soft);
+  font-size: 12.5px;
+  color: var(--paper-100);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.pointer-lock-btn {
+  min-height: 32px;
+  padding: 4px 14px;
+  font-size: 13px;
+}
+
+.dev-mode-panel {
+  position: fixed;
+  right: 16px;
+  top: calc(108px + env(safe-area-inset-top, 0px));
+  width: min(320px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(11, 18, 28, 0.92);
+  border: 1px solid rgba(116, 190, 255, 0.48);
+  box-shadow: var(--shadow-soft);
+  color: var(--paper-100);
+  font-size: 12.5px;
+  z-index: 72;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+}
+
+.dev-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: #a9dbff;
+}
+
+.dev-close-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.dev-panel-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.dev-panel-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(143, 161, 181, 0.22);
+}
+
+.dev-label {
+  display: block;
+  font-size: 11px;
+  color: var(--brass-300);
+  margin-bottom: 4px;
+}
+
+.dev-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.dev-mini-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+  flex: 1 1 auto;
+}
+
+.dev-mono {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #cfe3f6;
+  word-break: break-all;
+}
+
+.map-open-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.map-open-badge.is-3d-open {
+  background: rgba(68, 146, 98, 0.25);
+  border: 1px solid rgba(126, 212, 158, 0.55);
+  color: #c2f0d2;
+}
+
+.map-open-badge.is-2d-only {
+  background: rgba(143, 161, 181, 0.16);
+  border: 1px solid rgba(143, 161, 181, 0.42);
+  color: #c7d4e2;
 }

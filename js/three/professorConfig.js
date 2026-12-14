@@ -17,20 +17,21 @@
     approachDistance: 4.5,
     benchTopY: 0.99,
     sequence: {
-      glanceEnd: 0.35,
-      palmContactTime: 0.56,
-      shakeDuration: 0.18,
-      speechStart: 0.80,
-      speechDuration: 2.71,
-      withdrawStart: 3.51,
-      totalDuration: 4.05
+      glanceEnd: 0.32,
+      starePauseEnd: 0.44,
+      palmContactTime: 0.62,
+      shakeDuration: 0.17,
+      speechStart: 0.86,
+      speechDuration: 2.95,
+      withdrawStart: 3.81,
+      totalDuration: 4.35
     },
     scareCameraOffset: {
-      forward: 0.94,
+      forward: 0.98,
       height: 1.59,
       lookHeight: 1.55,
-      desktopFov: 41,
-      portraitFov: 50
+      desktopFov: 38,
+      portraitFov: 48
     },
     lines: {
       approach: '先看配方，再碰药瓶。',
@@ -55,23 +56,23 @@
       retryPrompt: '本轮配药已清空，请先重新看清配方顺序再选瓶。'
     },
     audio: {
-      wrongPourUrl: './assets/audio/professor_wrong_pour.wav',
+      wrongPourUrl: null,
       fallbackSynth: true
     },
-    /* 与 professor_wrong_pour.wav (2.71s, zh-CN) 校准的口型时间轴 */
+    /* 无录音时按字幕演出的口型时间轴 */
     lipSyncTimeline: [
       { t: 0.00, syl: 'pre',  jaw: 0.00, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.35, brow: 0.65 },
-      { t: 0.08, syl: '你',   jaw: 0.28, lipSpread: 0.58, lipPucker: 0.10, lipPress: 0.00, brow: 0.72 },
-      { t: 0.34, syl: '刚',   jaw: 0.58, lipSpread: 0.18, lipPucker: 0.12, lipPress: 0.00, brow: 0.78 },
-      { t: 0.64, syl: '才',   jaw: 0.48, lipSpread: 0.45, lipPucker: 0.08, lipPress: 0.00, brow: 0.80 },
-      { t: 0.92, syl: '倒-a', jaw: 0.82, lipSpread: 0.12, lipPucker: 0.20, lipPress: 0.00, brow: 0.92 },
-      { t: 1.14, syl: '倒-o', jaw: 0.34, lipSpread: 0.00, lipPucker: 0.72, lipPress: 0.00, brow: 0.90 },
-      { t: 1.28, syl: '了',   jaw: 0.26, lipSpread: 0.15, lipPucker: 0.10, lipPress: 0.00, brow: 0.82 },
-      { t: 1.50, syl: '什',   jaw: 0.22, lipSpread: 0.10, lipPucker: 0.38, lipPress: 0.05, brow: 0.86 },
-      { t: 1.76, syl: '么-m', jaw: 0.02, lipSpread: 0.00, lipPucker: 0.08, lipPress: 0.96, brow: 0.94 },
-      { t: 1.90, syl: '么-e', jaw: 0.32, lipSpread: 0.22, lipPucker: 0.10, lipPress: 0.00, brow: 0.95 },
-      { t: 2.12, syl: 'end',  jaw: 0.02, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.45, brow: 0.90 },
-      { t: 2.71, syl: 'hold', jaw: 0.00, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.30, brow: 0.75 }
+      { t: 0.10, syl: '你',   jaw: 0.28, lipSpread: 0.58, lipPucker: 0.10, lipPress: 0.00, brow: 0.72 },
+      { t: 0.38, syl: '刚',   jaw: 0.58, lipSpread: 0.18, lipPucker: 0.12, lipPress: 0.00, brow: 0.78 },
+      { t: 0.70, syl: '才',   jaw: 0.48, lipSpread: 0.45, lipPucker: 0.08, lipPress: 0.00, brow: 0.80 },
+      { t: 1.00, syl: '倒-a', jaw: 0.84, lipSpread: 0.12, lipPucker: 0.20, lipPress: 0.00, brow: 0.92 },
+      { t: 1.24, syl: '倒-o', jaw: 0.34, lipSpread: 0.00, lipPucker: 0.74, lipPress: 0.00, brow: 0.90 },
+      { t: 1.40, syl: '了',   jaw: 0.26, lipSpread: 0.15, lipPucker: 0.10, lipPress: 0.00, brow: 0.82 },
+      { t: 1.64, syl: '什',   jaw: 0.22, lipSpread: 0.10, lipPucker: 0.38, lipPress: 0.05, brow: 0.86 },
+      { t: 1.92, syl: '么-m', jaw: 0.02, lipSpread: 0.00, lipPucker: 0.08, lipPress: 0.96, brow: 0.94 },
+      { t: 2.08, syl: '么-e', jaw: 0.32, lipSpread: 0.22, lipPucker: 0.10, lipPress: 0.00, brow: 0.95 },
+      { t: 2.34, syl: 'end',  jaw: 0.02, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.45, brow: 0.90 },
+      { t: 2.95, syl: 'hold', jaw: 0.00, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.30, brow: 0.75 }
     ]
   };
 

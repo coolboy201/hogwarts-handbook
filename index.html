@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>霍格沃茨入学手册 · 3D 新生夜游</title>
   <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，联动羊皮纸地图、分院与禁林支线。" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <a href="#main-stage" class="skip-link">跳至主内容</a>
@@ -71,9 +71,14 @@
           </div>
         </div>
 
+        <div class="direct-explore-row">
+          <button type="button" id="btn-direct-explore" class="brass-btn direct-explore-btn">开始自由探索（跳过开场）</button>
+          <span class="direct-explore-sub">直接落地城堡码头 · 自由步行往返大门、走廊、魔药教室与禁林</span>
+        </div>
+
         <div id="returning-banner" class="returning-banner" hidden>
           <p class="returning-text" id="returning-text">检测到你上次的探索进度。</p>
-          <button type="button" id="btn-continue-journey" class="brass-btn">继续探索</button>
+          <button type="button" id="btn-continue-journey" class="secondary-btn">继续上次探索</button>
         </div>
       </div>
     </div>
@@ -107,6 +112,7 @@
           手册
           <span class="bookmark-badge" id="hud-handbook-badge" aria-hidden="true"></span>
         </button>
+        <button type="button" id="hud-dev-toggle" class="nav-btn" title="开发模式：碰撞体线框、教授模型状态与外景对比机位 (F3)">开发(F3)</button>
         <button type="button" id="hud-open-settings" class="nav-btn">设置</button>
         <button type="button" id="hud-sound-toggle" class="icon-btn" aria-label="开启声音" aria-pressed="false" title="声音开关（默认关闭）">
           <span id="hud-sound-icon" aria-hidden="true">🔇</span>
@@ -114,12 +120,47 @@
       </nav>
     </header>
 
-    <!-- 走廊自由探索控制提示与场景快捷切换 -->
+    <!-- 自由探索控制提示（随指针锁定 / 拖拽状态动态更新） -->
     <div id="corridor-controls-hint" class="hud-hint-bar" hidden>
-      <span class="hint-desktop">点击地面移动 · WASD 行走 · 拖拽画面环顾</span>
-      <span class="hint-mobile">左下摇杆移动 · 右侧滑屏转向 · 靠近即可互动</span>
+      <span class="hint-desktop" id="hud-hint-desktop">WASD 移动 · Shift 冲刺 · Space 跳跃 · 鼠标自由转视角（Esc 释放，按住左键可拖曳）· E 交互</span>
+      <span class="hint-mobile">左下摇杆移动 · 右侧滑屏转向 · 右下键跳跃/互动</span>
       <span id="bubble-audio-hint" class="bubble-hint" hidden>· 隐约听见石阶下传来气泡声</span>
     </div>
+
+    <!-- Esc 释放指针锁定后的非阻塞恢复条（仅桌面端显示） -->
+    <div id="pointer-lock-resume-bar" class="pointer-lock-resume-bar" hidden role="status">
+      <span id="pointer-lock-status-text">鼠标已释放 · 可点击界面，或在空白画面按住左键拖曳转视角</span>
+      <button type="button" id="btn-resume-pointer-lock" class="brass-btn pointer-lock-btn">继续探索</button>
+    </div>
+
+    <!-- 开发诊断面板（F3 或顶部按钮切换） -->
+    <aside id="dev-mode-panel" class="dev-mode-panel" hidden aria-label="开发诊断模式">
+      <div class="dev-panel-head">
+        <strong>开发诊断模式 (F3)</strong>
+        <button type="button" id="btn-dev-close" class="close-btn dev-close-btn" aria-label="关闭开发模式">✕</button>
+      </div>
+      <div class="dev-panel-row">
+        <button type="button" id="btn-dev-colliders" class="secondary-btn dev-mini-btn">碰撞体线框：关</button>
+        <button type="button" id="btn-cam-free" class="secondary-btn dev-mini-btn">恢复自由视角</button>
+      </div>
+      <div class="dev-panel-section">
+        <span class="dev-label">城堡外景对比机位</span>
+        <div class="dev-preset-grid">
+          <button type="button" id="btn-cam-dock" class="secondary-btn dev-mini-btn">1 码头近景</button>
+          <button type="button" id="btn-cam-bridge" class="secondary-btn dev-mini-btn">2 石桥中景</button>
+          <button type="button" id="btn-cam-gate" class="secondary-btn dev-mini-btn">3 城堡大门</button>
+          <button type="button" id="btn-cam-distant" class="secondary-btn dev-mini-btn">4 黑湖远景</button>
+        </div>
+      </div>
+      <div class="dev-panel-section">
+        <span class="dev-label">魔药教授渲染模型诊断</span>
+        <p id="dev-prof-status" class="dev-mono">待进入魔药教室检测</p>
+      </div>
+      <div class="dev-panel-section">
+        <span class="dev-label">视角与坐标</span>
+        <p id="dev-cam-status" class="dev-mono">等待读取…</p>
+      </div>
+    </aside>
 
     <!-- 首次进入 3D 漫游的可关闭触屏引导条 -->
     <div id="roam-touch-hint" class="roam-touch-hint" hidden role="status">
@@ -127,10 +168,11 @@
       <button type="button" id="btn-dismiss-touch-hint" class="touch-hint-close" aria-label="关闭操作提示">知道了</button>
     </div>
 
-    <!-- 《雾里的蓝光》支线目标条 -->
-    <div id="quest-tracker-pill" class="quest-tracker-pill" hidden aria-live="polite">
-      <span class="quest-badge">支线 · 雾里的蓝光</span>
-      <span id="quest-objective-text">前往魔药教室与教授交谈</span>
+    <!-- 可选支线《雾里的蓝光》可折叠追踪条 -->
+    <div id="quest-tracker-pill" class="quest-tracker-pill" hidden aria-live="polite" data-collapsed="false">
+      <span class="quest-badge">可选支线 · 雾里的蓝光</span>
+      <span id="quest-objective-text" class="quest-objective-text">自由探索中 · 随时可前往魔药教室或林中小屋</span>
+      <button type="button" id="btn-toggle-quest-tracker" class="quest-collapse-btn" aria-expanded="true" title="折叠或展开支线提示">收起</button>
     </div>
 
     <!-- 手机端左下角虚拟摇杆（独立触摸追踪，不与右侧转向冲突） -->
@@ -447,6 +489,10 @@
             <p class="reveal-line reveal-key" data-line="2">「蓝光停在空心树下。这里埋着最后一枚巡林徽记。」</p>
           </div>
         </div>
+        <div id="patrol-readable-card" class="patrol-readable-card" hidden>
+          <span class="readable-card-tag">显影正文 · 清晰抄录</span>
+          <p>「蓝光停在空心树下。这里埋着最后一枚巡林徽记。」</p>
+        </div>
         <div class="patrol-log-actions">
           <button type="button" id="btn-use-developing-potion" class="brass-btn" hidden>使用显影药水</button>
           <button type="button" id="btn-close-patrol-log" class="secondary-btn">合上巡林簿</button>
@@ -459,20 +505,20 @@
 
   <!-- Three.js（支持 GitHub Pages 与离线降级保护） -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-  <script src="js/data.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/scenes.js"></script>
-  <script src="js/map.js"></script>
-  <script src="js/experiences.js"></script>
-  <script src="js/three/professorConfig.js"></script>
-  <script src="js/three/glbLoader.js"></script>
-  <script src="js/three/assetLoader.js"></script>
-  <script src="js/three/models.js"></script>
-  <script src="js/three/sceneLake.js"></script>
-  <script src="js/three/sceneCorridor.js"></script>
-  <script src="js/three/scenePotions.js"></script>
-  <script src="js/three/sceneForest.js"></script>
-  <script src="js/three/engine.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/data.js?v=7"></script>
+  <script src="js/audio.js?v=7"></script>
+  <script src="js/scenes.js?v=7"></script>
+  <script src="js/map.js?v=7"></script>
+  <script src="js/experiences.js?v=7"></script>
+  <script src="js/three/professorConfig.js?v=7"></script>
+  <script src="js/three/glbLoader.js?v=7"></script>
+  <script src="js/three/assetLoader.js?v=7"></script>
+  <script src="js/three/models.js?v=7"></script>
+  <script src="js/three/sceneLake.js?v=7"></script>
+  <script src="js/three/sceneCorridor.js?v=7"></script>
+  <script src="js/three/scenePotions.js?v=7"></script>
+  <script src="js/three/sceneForest.js?v=7"></script>
+  <script src="js/three/engine.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

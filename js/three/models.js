@@ -90,166 +90,343 @@
     return group;
   }
 
-  /* ---------------- 2. 入口拱门 ---------------- */
+  /* ---------------- 2. 英雄级镂空哥特式城堡正大门（分块橡木板、铁箍铆钉、转轴铰链与动态开关） ---------------- */
   function createEntranceArch(THREE, tex) {
     const group = new THREE.Group();
     const stoneMat = new THREE.MeshStandardMaterial({
       map: tex.wet_stone_albedo || null,
       bumpMap: tex.wet_stone_bump || null,
-      bumpScale: 0.05,
-      color: 0x7a8590,
-      roughness: 0.74,
-      metalness: 0.06
-    });
-    const wetBaseMat = new THREE.MeshStandardMaterial({
-      map: tex.wet_stone_albedo || null,
-      color: 0x46525e,
-      roughness: 0.34,
-      metalness: 0.12
-    });
-    const oakMat = new THREE.MeshStandardMaterial({
-      map: tex.aged_wood_bench || null,
-      color: 0x5c402a,
+      bumpScale: 0.06,
+      color: 0x7c8792,
       roughness: 0.72,
       metalness: 0.06
     });
+    const trimStoneMat = new THREE.MeshStandardMaterial({
+      map: tex.wet_stone_albedo || null,
+      color: 0x626e7b,
+      roughness: 0.64,
+      metalness: 0.08
+    });
+    const wetBaseMat = new THREE.MeshStandardMaterial({
+      map: tex.wet_stone_albedo || null,
+      color: 0x45515e,
+      roughness: 0.36,
+      metalness: 0.12
+    });
+    const oakMatA = new THREE.MeshStandardMaterial({
+      map: tex.aged_wood_bench || null,
+      color: 0x5c3f28,
+      roughness: 0.70,
+      metalness: 0.06
+    });
+    const oakMatB = new THREE.MeshStandardMaterial({
+      map: tex.aged_wood_bench || null,
+      color: 0x4b3320,
+      roughness: 0.76,
+      metalness: 0.05
+    });
+    const seamMat = new THREE.MeshStandardMaterial({ color: 0x1d140c, roughness: 0.92, metalness: 0.05 });
+    const forgedIronMat = new THREE.MeshStandardMaterial({ color: 0x262d34, roughness: 0.44, metalness: 0.86 });
     const wornBrassMat = new THREE.MeshStandardMaterial({
       map: tex.worn_brass || null,
-      color: 0xe0bc6e,
-      roughness: 0.24,
+      color: 0xd9b366,
+      roughness: 0.28,
       metalness: 0.88
     });
 
-    [-2.4, 2.4].forEach(function (x) {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 1.35), stoneMat);
-      pillar.position.set(x, 2.2, 0);
+    // 左右哥特式阶梯门柱 + 内收倒角石框 + 护壁扶壁 + 壁灯支架（中间 3.4m 完全镂空可透视室内）
+    [-2.45, 2.45].forEach(function (x) {
+      const sign = x > 0 ? 1 : -1;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.7, 1.48), stoneMat);
+      pillar.position.set(x, 2.35, 0);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
       group.add(pillar);
-      const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.6, 1.85), wetBaseMat);
-      buttress.position.set(x + (x > 0 ? 0.55 : -0.55), 1.3, 0.15);
+
+      const jambChamfer = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.2, 1.16), trimStoneMat);
+      jambChamfer.position.set(x - sign * 0.62, 2.1, 0);
+      group.add(jambChamfer);
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.52, 1.72), wetBaseMat);
+      plinth.position.set(x, 0.26, 0.06);
+      group.add(plinth);
+
+      const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.62, 3.0, 2.0), wetBaseMat);
+      buttress.position.set(x + sign * 0.62, 1.5, 0.18);
       group.add(buttress);
-      const spout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.75), stoneMat);
-      spout.position.set(x, 4.15, 0.92);
-      group.add(spout);
+
+      const buttressCap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.24, 2.1), trimStoneMat);
+      buttressCap.position.set(x + sign * 0.62, 3.08, 0.18);
+      buttressCap.rotation.x = 0.22;
+      group.add(buttressCap);
+
+      // 门外铁艺火把壁灯架
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.52), forgedIronMat);
+      bracket.position.set(x - sign * 0.12, 3.15, 0.92);
+      group.add(bracket);
+      const sconceCup = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 0.26, 8), forgedIronMat);
+      sconceCup.position.set(x - sign * 0.12, 3.30, 1.12);
+      group.add(sconceCup);
+      const sconceFlame = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffc66e }));
+      sconceFlame.position.set(x - sign * 0.12, 3.48, 1.12);
+      group.add(sconceFlame);
     });
 
-    for (let i = 0; i < 11; i++) {
-      const t = i / 10;
+    // 哥特尖拱拱石（voussoirs）与顶心拱顶石（keystone）
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12;
       const angle = Math.PI * (1 - t);
-      const voussoir = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.56, 1.4), stoneMat);
-      voussoir.position.set(Math.cos(angle) * 2.05, 3.25 + Math.sin(angle) * 1.65, 0);
+      const pointedLift = (1 - Math.abs(t - 0.5) * 2) * 0.42;
+      const voussoir = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 1.52), i === 6 ? trimStoneMat : stoneMat);
+      voussoir.position.set(Math.cos(angle) * 2.1, 3.42 + Math.sin(angle) * 1.55 + pointedLift, 0);
       voussoir.rotation.z = angle - Math.PI / 2;
+      if (i === 6) voussoir.scale.set(1.18, 1.24, 1.08);
       group.add(voussoir);
     }
 
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.2, 1.25), stoneMat);
-    lintel.position.set(0, 5.15, 0);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.9, 1.25, 1.38), stoneMat);
+    lintel.position.set(0, 5.55, 0);
     group.add(lintel);
+    const corniceBar = new THREE.Mesh(new THREE.BoxGeometry(7.25, 0.26, 1.62), trimStoneMat);
+    corniceBar.position.set(0, 6.24, 0.06);
+    group.add(corniceBar);
 
-    [-1.65, 1.65].forEach(function (side) {
-      const doorPivot = new THREE.Group();
-      doorPivot.position.set(side, 0, -0.35);
-      doorPivot.rotation.y = side < 0 ? 1.15 : -1.15;
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.55, 3.65, 0.14), oakMat);
-      leaf.position.set(side < 0 ? 0.78 : -0.78, 1.82, 0);
-      doorPivot.add(leaf);
-      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 8, 18), wornBrassMat);
-      handle.position.set(side < 0 ? 1.32 : -1.32, 1.35, 0.1);
-      doorPivot.add(handle);
-      group.add(doorPivot);
-    });
+    // 精细双扇橡木大门：6 块独立竖向倒角橡木板 + 3 道锻铁门箍 + 铆钉 + 门轴铰链 + 门闩 + 铁环拉手
+    function buildHeroDoorLeaf(side) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 1.72, 0.04, -0.22);
+      const dir = side < 0 ? 1 : -1;
+      const leafW = 1.68;
+      const leafH = 3.78;
+      const plankCount = 6;
+      const pw = leafW / plankCount;
 
-    const thresholdLeft = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.45), stoneMat);
-    thresholdLeft.position.set(-1.3, 0.08, 0);
-    group.add(thresholdLeft);
-    const thresholdRight = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.45), stoneMat);
-    thresholdRight.position.set(1.3, 0.08, 0);
-    group.add(thresholdRight);
-    const wornCenter = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 1.45), wetBaseMat);
-    wornCenter.position.set(0, 0.05, 0);
+      for (let p = 0; p < plankCount; p++) {
+        const px = dir * (pw * (p + 0.5));
+        const archFactor = 1 - Math.pow((p + 0.5) / plankCount, 2) * 0.14;
+        const ph = leafH * (side < 0 ? (0.86 + (p / (plankCount - 1)) * 0.14) : (0.86 + ((plankCount - 1 - p) / (plankCount - 1)) * 0.14));
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(pw - 0.022, ph, 0.15), p % 2 === 0 ? oakMatA : oakMatB);
+        plank.position.set(px, ph * 0.5, 0);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        pivot.add(plank);
+        if (p > 0) {
+          const seam = new THREE.Mesh(new THREE.BoxGeometry(0.022, ph - 0.06, 0.156), seamMat);
+          seam.position.set(dir * (pw * p), ph * 0.5, 0);
+          pivot.add(seam);
+        }
+      }
+
+      // 3 道锻铁横箍与铆钉（正反两面）
+      [0.62, 1.86, 3.02].forEach(function (by) {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.06, 0.13, 0.185), forgedIronMat);
+        band.position.set(dir * (leafW * 0.5), by, 0);
+        pivot.add(band);
+        for (let r = 0; r < 5; r++) {
+          const rx = dir * (0.16 + r * 0.34);
+          [-0.098, 0.098].forEach(function (rz) {
+            const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), forgedIronMat);
+            rivet.position.set(rx, by, rz);
+            pivot.add(rivet);
+          });
+        }
+        // 门轴铰链套筒
+        const pintle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.22, 10), forgedIronMat);
+        pintle.position.set(0, by, 0);
+        pivot.add(pintle);
+      });
+
+      // 门环护板与铁环拉手（内外两面）
+      [-0.095, 0.095].forEach(function (hz) {
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.024, 12), forgedIronMat);
+        plate.rotation.x = Math.PI / 2;
+        plate.position.set(dir * (leafW - 0.26), 1.48, hz);
+        pivot.add(plate);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 10, 20), wornBrassMat);
+        ring.position.set(dir * (leafW - 0.26), 1.37, hz + (hz > 0 ? 0.03 : -0.03));
+        pivot.add(ring);
+      });
+
+      // 中央门闩（仅右扇内侧）
+      if (side > 0) {
+        const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.065, 0.055), forgedIronMat);
+        bolt.position.set(-leafW + 0.14, 1.56, -0.105);
+        pivot.add(bolt);
+      }
+
+      return pivot;
+    }
+
+    const leftDoorPivot = buildHeroDoorLeaf(-1);
+    const rightDoorPivot = buildHeroDoorLeaf(1);
+    group.add(leftDoorPivot);
+    group.add(rightDoorPivot);
+
+    // 磨损门槛石与灰尘积水痕（连续地面高度，不绊脚）
+    const thresholdBase = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.08, 1.52), stoneMat);
+    thresholdBase.position.set(0, 0.04, 0);
+    thresholdBase.receiveShadow = true;
+    group.add(thresholdBase);
+    const wornCenter = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.09, 1.54), wetBaseMat);
+    wornCenter.position.set(0, 0.045, 0);
     group.add(wornCenter);
 
-    const printMat = new THREE.MeshStandardMaterial({ color: 0x263847, roughness: 0.12, metalness: 0.35 });
-    [[-0.22, 0.55, 0.08], [0.18, 0.05, -0.05], [-0.18, -0.55, 0.06], [0.2, -1.15, -0.08]].forEach(function (fp) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.015, 10), printMat);
+    const printMat = new THREE.MeshStandardMaterial({ color: 0x263847, roughness: 0.16, metalness: 0.32 });
+    [[-0.24, 0.55, 0.08], [0.2, 0.05, -0.05], [-0.18, -0.55, 0.06], [0.22, -1.1, -0.08]].forEach(function (fp) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.012, 10), printMat);
       m.scale.set(0.8, 1, 1.8);
-      m.position.set(fp[0], 0.11, fp[1]);
+      m.position.set(fp[0], 0.092, fp[1]);
       m.rotation.y = fp[2];
       group.add(m);
     });
 
+    function setGateOpenProgress(t) {
+      const clamped = Math.max(0, Math.min(1, t));
+      // 向室内 (-z) 顺畅开启约 84°，紧贴内侧石壁，绝不穿插门框
+      leftDoorPivot.rotation.y = clamped * 1.46;
+      rightDoorPivot.rotation.y = -clamped * 1.46;
+    }
+    setGateOpenProgress(0);
+
+    group.userData = {
+      leftDoorPivot: leftDoorPivot,
+      rightDoorPivot: rightDoorPivot,
+      setGateOpenProgress: setGateOpenProgress
+    };
     return group;
   }
 
-  /* ---------------- 3. 霍格沃茨城堡外观 ---------------- */
+  /* ---------------- 3. 霍格沃茨城堡外观（多高度哥特塔群、飞扶壁、尖拱窗、阶梯回廊与石拱桥） ---------------- */
   function createHogwartsCastle(THREE, tex) {
     const group = new THREE.Group();
-    const cliffMat = new THREE.MeshStandardMaterial({ color: 0x1e2938, roughness: 0.92, metalness: 0.04 });
-    const castleStoneMat = new THREE.MeshStandardMaterial({ map: tex.wet_stone_albedo || null, color: 0x4b5b70, roughness: 0.82, metalness: 0.06 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x243347, roughness: 0.68, metalness: 0.15 });
-    const warmWindowMat = new THREE.MeshBasicMaterial({ color: 0xf7d384 });
-    const dimWindowMat = new THREE.MeshBasicMaterial({ color: 0x33465e });
+    const cliffMat = new THREE.MeshStandardMaterial({ color: 0x1c2736, roughness: 0.94, metalness: 0.03 });
+    const castleStoneMat = new THREE.MeshStandardMaterial({
+      map: tex.wet_stone_albedo || null,
+      bumpMap: tex.wet_stone_bump || null,
+      bumpScale: 0.05,
+      color: 0x5c6d80,
+      roughness: 0.80,
+      metalness: 0.06
+    });
+    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: 0x465568, roughness: 0.72, metalness: 0.08 });
+    // 板岩屋顶与石墙在月光下具备清晰材质与冷暖分离
+    const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x1e2c3e, roughness: 0.46, metalness: 0.24 });
+    const warmWindowMat = new THREE.MeshBasicMaterial({ color: 0xf7d07d });
+    const softWarmWindowMat = new THREE.MeshBasicMaterial({ color: 0xc99c52 });
+    const dimWindowMat = new THREE.MeshBasicMaterial({ color: 0x2c4057 });
 
-    const cliff = new THREE.Mesh(new THREE.ConeGeometry(34, 18, 9), cliffMat);
-    cliff.scale.set(1.65, 1, 1.1);
-    cliff.position.set(0, 5.5, 0);
-    group.add(cliff);
-    const cliffWest = new THREE.Mesh(new THREE.ConeGeometry(22, 13, 8), cliffMat);
-    cliffWest.position.set(-28, 3.5, 6);
+    // 多层岩崖基座
+    const cliffMain = new THREE.Mesh(new THREE.ConeGeometry(34, 18, 10), cliffMat);
+    cliffMain.scale.set(1.7, 1, 1.12);
+    cliffMain.position.set(0, 5.4, 0);
+    group.add(cliffMain);
+    const cliffWest = new THREE.Mesh(new THREE.ConeGeometry(22, 13.5, 9), cliffMat);
+    cliffWest.position.set(-28, 3.6, 5.5);
     group.add(cliffWest);
+    const cliffEast = new THREE.Mesh(new THREE.ConeGeometry(20, 12.5, 9), cliffMat);
+    cliffEast.position.set(27, 3.2, 6.2);
+    group.add(cliffEast);
 
-    function addTower(x, y, z, radius, height, spireH, litWindows) {
+    function addGothicTower(x, y, z, radius, height, spireH, litIndices) {
       const tGroup = new THREE.Group();
       tGroup.position.set(x, y, z);
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.08, height, 14), castleStoneMat);
-      body.position.y = height / 2;
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.18, 2.2, 14), stoneTrimMat);
+      base.position.y = 1.1;
+      tGroup.add(base);
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.06, height, 14), castleStoneMat);
+      body.position.y = height * 0.5;
       tGroup.add(body);
-      const cornice = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.15, radius * 1.05, 0.7, 14), castleStoneMat);
-      cornice.position.y = height;
-      tGroup.add(cornice);
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(radius * 1.12, spireH, 14), roofMat);
-      spire.position.y = height + spireH / 2 + 0.3;
+
+      // 檐口叠涩与城垛感装饰环
+      const corbel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.16, radius * 1.02, 0.9, 14), stoneTrimMat);
+      corbel.position.y = height - 0.15;
+      tGroup.add(corbel);
+
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(radius * 1.14, spireH, 14), slateRoofMat);
+      spire.position.y = height + spireH * 0.5 + 0.25;
       tGroup.add(spire);
+
+      const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.4, 6), slateRoofMat);
+      finial.position.y = height + spireH + 0.9;
+      tGroup.add(finial);
+
+      // 哥特石窗框 + 明暗交替室内灯火
       for (let i = 0; i < 6; i++) {
         const angle = (i / 6) * Math.PI * 2;
-        const wy = height * (0.35 + (i % 3) * 0.22);
-        const win = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.3, 0.35), litWindows.indexOf(i) !== -1 ? warmWindowMat : dimWindowMat);
-        win.position.set(Math.sin(angle) * (radius + 0.02), wy, Math.cos(angle) * (radius + 0.02));
-        win.rotation.y = angle;
-        tGroup.add(win);
+        const wy = height * (0.30 + (i % 3) * 0.24);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.75, 0.34), stoneTrimMat);
+        frame.position.set(Math.sin(angle) * (radius + 0.03), wy, Math.cos(angle) * (radius + 0.03));
+        frame.rotation.y = angle;
+        tGroup.add(frame);
+
+        const isBright = litIndices.indexOf(i) !== -1;
+        const wMat = isBright ? (i % 2 === 0 ? warmWindowMat : softWarmWindowMat) : dimWindowMat;
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.38, 0.38), wMat);
+        glass.position.copy(frame.position);
+        glass.rotation.y = angle;
+        tGroup.add(glass);
       }
       group.add(tGroup);
     }
 
-    addTower(-2, 11.5, -2, 3.4, 20, 10.5, [0, 2, 5]);
-    addTower(-9.5, 11, 2.5, 2.3, 14.5, 7.5, [0, 3]);
-    addTower(-18.5, 10, 5, 2.7, 13, 8.2, [0, 4]);
-    addTower(14.5, 11, 1.5, 2.8, 15.5, 8.8, [0, 1, 5]);
-    addTower(22.5, 9.5, 5.5, 2.1, 11.5, 6.2, [0, 5]);
+    // 错落有致的多高度主塔、天文塔、钟塔与副塔剪影
+    addGothicTower(-2.0, 11.5, -2.5, 3.5, 22.5, 11.5, [0, 2, 5]);
+    addGothicTower(5.8, 12.0, -5.0, 2.4, 24.5, 12.2, [0, 1, 4]);
+    addGothicTower(-9.8, 11.0, 2.5, 2.5, 16.0, 8.2, [0, 3]);
+    addGothicTower(-18.5, 10.0, 5.0, 2.8, 13.8, 8.6, [0, 4]);
+    addGothicTower(15.2, 11.0, 1.2, 2.9, 16.5, 9.2, [0, 1, 5]);
+    addGothicTower(23.0, 9.5, 5.2, 2.2, 12.2, 6.8, [0, 5]);
+    addGothicTower(-13.5, 10.5, -4.5, 2.1, 18.2, 9.0, [0, 2]);
 
-    const hallBody = new THREE.Mesh(new THREE.BoxGeometry(16, 8.2, 8.6), castleStoneMat);
-    hallBody.position.set(6.5, 14.5, 4.5);
+    // 大礼堂主体 + 尖顶板岩屋面 + 飞扶壁 + 哥特长窗（窗棂与冷暖灯火）
+    const hallBody = new THREE.Mesh(new THREE.BoxGeometry(16.8, 8.6, 8.8), castleStoneMat);
+    hallBody.position.set(6.5, 14.6, 4.5);
     group.add(hallBody);
-    const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(7.2, 5.6, 4), roofMat);
+    const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(7.5, 6.0, 4), slateRoofMat);
     hallRoof.rotation.y = Math.PI / 4;
-    hallRoof.scale.set(1.6, 1, 0.88);
-    hallRoof.position.set(6.5, 21.2, 4.5);
+    hallRoof.scale.set(1.64, 1, 0.88);
+    hallRoof.position.set(6.5, 21.8, 4.5);
     group.add(hallRoof);
 
+    // 阶梯回廊与城墙翼楼
+    const cloister = new THREE.Mesh(new THREE.BoxGeometry(14.5, 5.2, 5.4), castleStoneMat);
+    cloister.position.set(-9.2, 12.8, 6.8);
+    group.add(cloister);
+    const cloisterRoof = new THREE.Mesh(new THREE.BoxGeometry(15.0, 1.0, 5.9), slateRoofMat);
+    cloisterRoof.position.set(-9.2, 15.8, 6.8);
+    group.add(cloisterRoof);
+
     for (let i = 0; i < 5; i++) {
-      const wx = 0.2 + i * 3.1;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.4, 0.6), roofMat);
-      frame.position.set(wx, 14.6, 8.7);
+      const wx = -0.1 + i * 3.25;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 4.8, 0.65), stoneTrimMat);
+      frame.position.set(wx, 14.8, 8.82);
       group.add(frame);
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.8, 0.25), i === 1 || i === 2 || i === 4 ? warmWindowMat : dimWindowMat);
-      glass.position.set(wx, 14.6, 8.92);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.02, 4.15, 0.26), i === 0 || i === 2 || i === 4 ? warmWindowMat : (i === 1 ? softWarmWindowMat : dimWindowMat));
+      glass.position.set(wx, 14.8, 9.05);
       group.add(glass);
+      // 窗棂竖条
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.11, 4.2, 0.34), stoneTrimMat);
+      mullion.position.set(wx, 14.8, 9.08);
+      group.add(mullion);
+      // 飞扶壁墩柱
+      const butt = new THREE.Mesh(new THREE.BoxGeometry(0.68, 7.6, 1.45), stoneTrimMat);
+      butt.position.set(wx - 1.62, 14.2, 9.18);
+      group.add(butt);
     }
 
-    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(28, 1.2, 3.2), castleStoneMat);
+    // 跨谷石拱桥（桥面厚度 + 护墙 + 5 座桥墩）
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(28.5, 1.35, 3.4), castleStoneMat);
     bridgeDeck.position.set(-14, 7.8, 14.5);
     bridgeDeck.rotation.y = 0.26;
     group.add(bridgeDeck);
-    const pierInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 9.5, 3.4), castleStoneMat, 5);
+    const bridgeParapet = new THREE.Mesh(new THREE.BoxGeometry(28.5, 0.65, 0.36), stoneTrimMat);
+    bridgeParapet.position.set(-13.6, 8.72, 16.05);
+    bridgeParapet.rotation.y = 0.26;
+    group.add(bridgeParapet);
+
+    const pierInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 9.8, 3.6), stoneTrimMat, 5);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 5; i++) {
       dummy.position.set(-24 + i * 5.2, 3.2, 17.2 - i * 1.35);
@@ -259,13 +436,14 @@
     }
     group.add(pierInst);
 
-    const waterGateLeft = new THREE.Mesh(new THREE.BoxGeometry(2.6, 7.2, 4.4), castleStoneMat);
+    // 临水拱门
+    const waterGateLeft = new THREE.Mesh(new THREE.BoxGeometry(2.7, 7.4, 4.5), castleStoneMat);
     waterGateLeft.position.set(-4.5, 3.2, 16.5);
     group.add(waterGateLeft);
-    const waterGateRight = new THREE.Mesh(new THREE.BoxGeometry(2.6, 7.2, 4.4), castleStoneMat);
+    const waterGateRight = new THREE.Mesh(new THREE.BoxGeometry(2.7, 7.4, 4.5), castleStoneMat);
     waterGateRight.position.set(4.5, 3.2, 16.5);
     group.add(waterGateRight);
-    const waterGateTop = new THREE.Mesh(new THREE.BoxGeometry(11.8, 2.2, 4.6), castleStoneMat);
+    const waterGateTop = new THREE.Mesh(new THREE.BoxGeometry(11.8, 2.3, 4.7), stoneTrimMat);
     waterGateTop.position.set(0, 7.4, 16.5);
     group.add(waterGateTop);
 
@@ -277,15 +455,15 @@
     const group = new THREE.Group();
 
     const pewterMat = new THREE.MeshStandardMaterial({
-      color: 0x4d565e,
-      roughness: 0.44,
-      metalness: 0.78
+      color: 0x434c55,
+      roughness: 0.52,
+      metalness: 0.74
     });
     const copperRimMat = new THREE.MeshStandardMaterial({
       map: tex.worn_brass || null,
-      color: 0xc29864,
-      roughness: 0.24,
-      metalness: 0.92
+      color: 0xdab574,
+      roughness: 0.2,
+      metalness: 0.94
     });
     const ironStandMat = new THREE.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.68, metalness: 0.72 });
 
@@ -782,10 +960,18 @@
     actx.fillStyle = grad;
     actx.fillRect(0, 0, size, size);
 
-    // 眼下阴影、法令纹与微妙血色变化
-    actx.fillStyle = 'rgba(116, 86, 82, 0.16)';
+    // 眼下阴影、眉间竖纹、鼻翼法令纹与微妙血色变化
+    actx.fillStyle = 'rgba(112, 82, 78, 0.18)';
     actx.fillRect(150, 210, 74, 24);
     actx.fillRect(288, 210, 74, 24);
+    actx.strokeStyle = 'rgba(104, 74, 68, 0.24)';
+    actx.lineWidth = 2;
+    actx.beginPath();
+    actx.moveTo(248, 168); actx.lineTo(246, 198);
+    actx.moveTo(264, 168); actx.lineTo(266, 198);
+    actx.moveTo(212, 272); actx.quadraticCurveTo(192, 304, 198, 336);
+    actx.moveTo(300, 272); actx.quadraticCurveTo(320, 304, 314, 336);
+    actx.stroke();
     actx.fillStyle = 'rgba(165, 108, 96, 0.09)';
     actx.fillRect(130, 245, 92, 60);
     actx.fillRect(290, 245, 92, 60);
@@ -802,9 +988,9 @@
     rCanvas.width = size;
     rCanvas.height = size;
     const rctx = rCanvas.getContext('2d');
-    rctx.fillStyle = '#b4b4b4'; // 脸颊与下颌偏哑光
+    rctx.fillStyle = '#bababa'; // 脸颊与下颌偏哑光
     rctx.fillRect(0, 0, size, size);
-    rctx.fillStyle = '#868686'; // 额头与鼻梁轻微自然油脂高光（拒绝塑料反光）
+    rctx.fillStyle = '#8e8e8e'; // 额头与鼻梁轻微自然油脂高光（拒绝塑料反光）
     rctx.fillRect(195, 76, 122, 185);
     for (let i = 0; i < 1800; i++) {
       const x = (i * 131) % size;
@@ -816,6 +1002,7 @@
     const albedo = new THREE.CanvasTexture(aCanvas);
     if (THREE.SRGBColorSpace) albedo.colorSpace = THREE.SRGBColorSpace;
     const rough = new THREE.CanvasTexture(rCanvas);
+    if (THREE.NoColorSpace) rough.colorSpace = THREE.NoColorSpace;
     return { albedo: albedo, rough: rough };
   }
 
@@ -846,7 +1033,8 @@
   }
 
   function buildSculptedHeadGeometry(THREE) {
-    const geo = new THREE.SphereGeometry(0.126, 34, 26);
+    // 提高细分密度（44x34），确保近景正面、45度与侧面脸型轮廓圆润自然
+    const geo = new THREE.SphereGeometry(0.126, 44, 34);
     const pos = geo.attributes.position;
     if (pos && pos.array && pos.count) {
       for (let i = 0; i < pos.count; i++) {
@@ -854,43 +1042,65 @@
         let y = pos.array[i * 3 + 1];
         let z = pos.array[i * 3 + 2];
 
-        // 成年男性略显消瘦的长脸比例
-        x *= 0.84;
-        y *= 1.14;
-        z *= 0.96;
+        // 成年男性冷峻消瘦的长脸比例
+        x *= 0.83;
+        y *= 1.15;
+        z *= 0.97;
 
-        // 下颌线收窄与自然下巴轮廓
-        if (y < -0.02) {
-          const j = Math.min(1, (-0.02 - y) / 0.13);
-          x *= (1.0 - j * 0.24);
-          if (z > 0.02) z += j * 0.012;
+        // 太阳穴微收 + 清晰下颌转折与下巴尖
+        if (y > 0.01 && y < 0.075 && Math.abs(x) > 0.078) {
+          x *= 0.955;
         }
-        // 眉骨前突 + 眼窝微凹
-        if (z > 0.04) {
-          const browDist = Math.abs(y - 0.036);
-          if (browDist < 0.022 && Math.abs(x) < 0.072) {
-            z += (1 - browDist / 0.022) * 0.014;
+        if (y < -0.015) {
+          const j = Math.min(1, (-0.015 - y) / 0.135);
+          x *= (1.0 - j * 0.26);
+          if (z > 0.015) z += j * 0.014;
+          // 下颌角立体棱线
+          if (y > -0.078 && y < -0.035 && Math.abs(x) > 0.055 && z > -0.02 && z < 0.05) {
+            x += (x > 0 ? 0.006 : -0.006);
           }
+        }
+
+        if (z > 0.035) {
+          // 眉骨与眉间隆起
+          const browDist = Math.abs(y - 0.038);
+          if (browDist < 0.023 && Math.abs(x) < 0.074) {
+            z += (1 - browDist / 0.023) * 0.016;
+          }
+          // 深邃眼窝（眼球内嵌，避免外凸）
           const eyeDistL = Math.hypot(x + 0.038, y - 0.014);
           const eyeDistR = Math.hypot(x - 0.039, y - 0.015);
-          if (eyeDistL < 0.024) z -= (1 - eyeDistL / 0.024) * 0.016;
-          if (eyeDistR < 0.024) z -= (1 - eyeDistR / 0.024) * 0.016;
+          if (eyeDistL < 0.026) z -= (1 - eyeDistL / 0.026) * 0.020;
+          if (eyeDistR < 0.026) z -= (1 - eyeDistR / 0.026) * 0.020;
 
-          // 颧骨立体感
-          const cheekL = Math.hypot(x + 0.056, y + 0.018);
-          const cheekR = Math.hypot(x - 0.058, y + 0.016);
-          if (cheekL < 0.032) { z += (1 - cheekL / 0.032) * 0.012; x -= (1 - cheekL / 0.032) * 0.008; }
-          if (cheekR < 0.032) { z += (1 - cheekR / 0.032) * 0.012; x += (1 - cheekR / 0.032) * 0.008; }
+          // 颧骨高点与面颊微凹
+          const cheekL = Math.hypot(x + 0.057, y + 0.016);
+          const cheekR = Math.hypot(x - 0.058, y + 0.015);
+          if (cheekL < 0.034) { z += (1 - cheekL / 0.034) * 0.014; x -= (1 - cheekL / 0.034) * 0.008; }
+          if (cheekR < 0.034) { z += (1 - cheekR / 0.034) * 0.014; x += (1 - cheekR / 0.034) * 0.008; }
+          const hollowL = Math.hypot(x + 0.052, y + 0.052);
+          const hollowR = Math.hypot(x - 0.052, y + 0.052);
+          if (hollowL < 0.028) z -= (1 - hollowL / 0.028) * 0.008;
+          if (hollowR < 0.028) z -= (1 - hollowR / 0.028) * 0.008;
 
-          // 连续雕塑鼻梁、鼻尖与鼻翼
-          if (Math.abs(x) < 0.024 && y < 0.034 && y > -0.038) {
-            const nx = 1 - Math.abs(x) / 0.024;
-            const ny = 1 - Math.abs(y + 0.006) / 0.042;
-            if (ny > 0) z += nx * ny * 0.036;
+          // 雕塑级鼻梁、鼻尖与左右鼻翼（侧面剪影挺拔连贯）
+          if (Math.abs(x) < 0.022 && y < 0.036 && y > -0.036) {
+            const nx = 1 - Math.abs(x) / 0.022;
+            const ny = 1 - Math.abs(y + 0.008) / 0.044;
+            if (ny > 0) z += Math.pow(nx, 1.15) * ny * 0.040;
+          }
+          const alaeL = Math.hypot(x + 0.016, y + 0.026);
+          const alaeR = Math.hypot(x - 0.016, y + 0.026);
+          if (alaeL < 0.013) z += (1 - alaeL / 0.013) * 0.011;
+          if (alaeR < 0.013) z += (1 - alaeR / 0.013) * 0.011;
+
+          // 人中凹槽与唇缘基础轮廓
+          if (Math.abs(x) < 0.011 && y < -0.034 && y > -0.054) {
+            z -= (1 - Math.abs(x) / 0.011) * 0.0045;
           }
 
-          // 微妙的左右面部不对称
-          if (x > 0) y += 0.0018;
+          // 微妙的真实左右面部不对称
+          if (x > 0) y += 0.0016;
         }
 
         pos.array[i * 3] = x;
@@ -928,8 +1138,8 @@
     const irisMat = new THREE.MeshStandardMaterial({ map: irisTex, color: 0xffffff, roughness: 0.06, metalness: 0.12 });
     const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xfff5e4 });
     const lipMat = new THREE.MeshStandardMaterial({ color: 0x996d64, roughness: 0.48, metalness: 0.02 });
-    const teethMat = new THREE.MeshStandardMaterial({ color: 0xe9e2d2, roughness: 0.25, metalness: 0.04 });
-    const cavityMat = new THREE.MeshStandardMaterial({ color: 0x290e12, roughness: 0.86 });
+    const teethMat = new THREE.MeshStandardMaterial({ color: 0xe2dac8, roughness: 0.3, metalness: 0.03 });
+    const cavityMat = new THREE.MeshStandardMaterial({ color: 0x220a0d, roughness: 0.92 });
 
     const spine = new THREE.Group();
     spine.name = 'Spine';
@@ -1004,11 +1214,33 @@
     thumb.rotation.y = 0.45;
     rightHand.add(thumb);
 
-    // 独立高领 + 竖排 8 枚细密纽扣
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.135, 0.165, 20, 1, true, Math.PI * 0.28, Math.PI * 1.44), collarMat);
-    collar.position.set(0, 0.5, -0.02);
+    // 独立高领（安全低于下颌高度，前倾/低头时不穿插下巴）+ 衣领/肩线/袖口褶皱棱线 + 竖排 8 枚细密纽扣
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.134, 0.135, 22, 1, true, Math.PI * 0.32, Math.PI * 1.36), collarMat);
+    collar.position.set(0, 0.475, -0.024);
     collar.rotation.y = Math.PI;
     spine.add(collar);
+    const collarRim = new THREE.Mesh(new THREE.TorusGeometry(0.146, 0.011, 8, 22, Math.PI * 1.32), robeMat);
+    collarRim.rotation.x = Math.PI / 2;
+    collarRim.rotation.z = Math.PI * 0.84;
+    collarRim.position.set(0, 0.542, -0.024);
+    spine.add(collarRim);
+
+    // 肩部与胸襟长袍垂坠褶皱，让近景肩颈与黑背景有清晰轮廓
+    [-0.19, -0.09, 0.09, 0.19].forEach(function (fx) {
+      const fold = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.44, 8), innerMat);
+      fold.position.set(fx, 0.22, 0.19 - Math.abs(fx) * 0.18);
+      fold.rotation.z = fx * 0.16;
+      spine.add(fold);
+    });
+    const leftCuff = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.012, 8, 16), innerMat);
+    leftCuff.rotation.x = Math.PI / 2;
+    leftCuff.position.set(-0.29, -0.17, 0.02);
+    spine.add(leftCuff);
+    const rightCuff = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.011, 8, 16), innerMat);
+    rightCuff.rotation.x = Math.PI / 2;
+    rightCuff.position.set(0, -0.27, 0);
+    rightForearm.add(rightCuff);
+
     for (let i = 0; i < 8; i++) {
       const btn = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), buttonMat);
       btn.position.set(0, 0.40 - i * 0.058, 0.224);
@@ -1024,20 +1256,35 @@
     neck.position.set(0, -0.02, 0);
     head.add(neck);
 
-    // 连续雕塑头部网格 + 解剖双耳
+    // 连续雕塑头部网格 + 鼻孔暗部 + 雕塑双耳（耳廓与耳垂）
     const cranium = new THREE.Mesh(buildSculptedHeadGeometry(THREE), skinMat);
     cranium.position.set(0, 0.115, 0.006);
     cranium.castShadow = true;
     head.add(cranium);
 
-    [-0.105, 0.105].forEach(function (ex) {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skinMat);
-      ear.scale.set(0.42, 1.25, 0.72);
-      ear.position.set(ex, 0.112, -0.012);
-      head.add(ear);
+    const nostrilMat = new THREE.MeshStandardMaterial({ color: 0x5c3e36, roughness: 0.9 });
+    [-0.0095, 0.0095].forEach(function (nx) {
+      const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 8, 6), nostrilMat);
+      nostril.scale.set(1.2, 0.55, 0.8);
+      nostril.position.set(nx, 0.082, 0.132);
+      head.add(nostril);
     });
 
-    // 独立真实眼球（放射状虹膜 + 湿润高光 + 上下眼睑 + 眉毛）
+    [-0.105, 0.105].forEach(function (ex) {
+      const side = ex > 0 ? 1 : -1;
+      const earGroup = new THREE.Group();
+      earGroup.position.set(ex, 0.112, -0.014);
+      const helix = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0055, 8, 16, Math.PI * 1.45), skinMat);
+      helix.rotation.y = side * (Math.PI / 2 - 0.18);
+      helix.rotation.z = side * 0.25;
+      earGroup.add(helix);
+      const earBase = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skinMat);
+      earBase.scale.set(0.36, 1.15, 0.68);
+      earGroup.add(earBase);
+      head.add(earGroup);
+    });
+
+    // 独立真实眼球（放射状虹膜 + 湿润角膜反光 + 贴合弧形上下眼睑 + 自然眉弓）
     const eyes = [];
     const upperLids = [];
     const brows = [];
@@ -1060,19 +1307,24 @@
       const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0028, 6, 6), catchlightMat);
       catchlight.position.set(0.0036, 0.0036, 0.0218);
       eyeball.add(catchlight);
+      const catchlightSub = new THREE.Mesh(new THREE.SphereGeometry(0.0014, 6, 6), catchlightMat);
+      catchlightSub.position.set(-0.0032, -0.0024, 0.0214);
+      eyeball.add(catchlightSub);
       eyes.push(eyeball);
 
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0198, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.54), skinMat);
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0198, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.54), skinMat);
       lid.scale.set(1.12, 0.86, 0.94);
       lid.rotation.x = -0.35;
       eyeSocket.add(lid);
       upperLids.push(lid);
 
-      const lowerLid = new THREE.Mesh(new THREE.BoxGeometry(0.033, 0.0055, 0.012), skinMat);
-      lowerLid.position.set(0, -0.0125, 0.011);
+      // 弧形下眼睑（紧贴眼球下缘，避免平直方块感）
+      const lowerLid = new THREE.Mesh(new THREE.SphereGeometry(0.0196, 14, 8, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.32), skinMat);
+      lowerLid.scale.set(1.10, 0.82, 0.94);
+      lowerLid.rotation.x = 0.18;
       eyeSocket.add(lowerLid);
 
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.047, 0.010, 0.015), hairMat);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.047, 0.0095, 0.015), hairMat);
       const baseY = 0.154 + (idx === 0 ? -0.0022 : 0.0012);
       const baseRotZ = idx === 0 ? -0.17 : 0.14;
       brow.position.set(ex, baseY, 0.118);
@@ -1082,18 +1334,19 @@
       brows.push(brow);
     });
 
-    // 口腔内侧、上牙列与可动下颌/下牙列
-    const oralCavity = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), cavityMat);
-    oralCavity.scale.set(1.0, 0.72, 0.95);
-    oralCavity.position.set(0, 0.047, 0.088);
+    // 内凹口腔、内收上牙列、唇峰弧形上下唇与可动下颌/下牙列（闭口与侧面视角均不穿出嘴唇）
+    const oralCavity = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 10), cavityMat);
+    oralCavity.scale.set(0.96, 0.68, 0.92);
+    oralCavity.position.set(0, 0.048, 0.084);
     head.add(oralCavity);
 
-    const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.043, 0.010, 0.015), teethMat);
-    upperTeeth.position.set(0, 0.055, 0.108);
+    const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.009, 0.012), teethMat);
+    upperTeeth.position.set(0, 0.055, 0.104);
     head.add(upperTeeth);
 
-    const upperLip = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.0085, 0.014), lipMat);
-    upperLip.position.set(0, 0.057, 0.120);
+    const upperLip = new THREE.Mesh(new THREE.SphereGeometry(0.027, 16, 10), lipMat);
+    upperLip.scale.set(1.02, 0.22, 0.42);
+    upperLip.position.set(0, 0.057, 0.119);
     head.add(upperLip);
 
     const jawPivot = new THREE.Group();
@@ -1106,39 +1359,51 @@
     chin.position.set(0, -0.036, 0.028);
     jawPivot.add(chin);
 
-    const lowerTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.039, 0.0095, 0.014), teethMat);
-    lowerTeeth.position.set(0, -0.013, 0.058);
+    const lowerTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.0085, 0.012), teethMat);
+    lowerTeeth.position.set(0, -0.012, 0.054);
     jawPivot.add(lowerTeeth);
 
-    const lowerLip = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.0085, 0.014), lipMat);
-    lowerLip.position.set(0, -0.010, 0.071);
+    const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 10), lipMat);
+    lowerLip.scale.set(0.96, 0.24, 0.44);
+    lowerLip.position.set(0, -0.010, 0.070);
     jawPivot.add(lowerLip);
 
     const mouthCorners = [-0.027, 0.028].map(function (mx) {
-      const c = new THREE.Mesh(new THREE.SphereGeometry(0.0058, 6, 6), lipMat);
-      c.position.set(mx, 0.052, 0.117);
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.0056, 8, 6), lipMat);
+      c.position.set(mx, 0.052, 0.116);
       c.userData = { baseX: mx };
       head.add(c);
       return c;
     });
 
-    // 分束乌黑及肩长发（中分发际线 + 14 条层次发束 + 轻量级惯性摆动组）
-    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.133, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+    // 分束乌黑及肩长发（自然中分发际线 + 22 条层次渐细发束 + 外层碎发轮廓，安全避开面部、耳朵与高领）
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.133, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
     hairTop.scale.set(0.90, 1.07, 0.99);
     hairTop.position.set(0, 0.136, -0.008);
     head.add(hairTop);
 
+    [-1, 1].forEach(function (side) {
+      const templeWisp = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.006, 0.15, 7), hairMat);
+      templeWisp.position.set(side * 0.098, 0.148, 0.055);
+      templeWisp.rotation.z = side * 0.22;
+      templeWisp.rotation.x = 0.12;
+      head.add(templeWisp);
+    });
+
     const hairSwayGroup = new THREE.Group();
-    hairSwayGroup.position.set(0, 0.145, -0.01);
+    hairSwayGroup.position.set(0, 0.145, -0.012);
     head.add(hairSwayGroup);
 
-    for (let i = 0; i < 14; i++) {
-      const angle = (i / 13) * Math.PI * 1.42 + Math.PI * 0.29; // 包覆双鬓与后脑，留出正面人脸
-      const r = 0.114 + (i % 2) * 0.008;
-      const len = 0.24 + (i % 3) * 0.035;
-      const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, len, 7), hairMat);
-      strand.position.set(Math.cos(angle) * r, -len * 0.48, -Math.sin(angle) * r * 0.96);
-      strand.rotation.z = Math.cos(angle) * 0.08;
+    for (let i = 0; i < 22; i++) {
+      const t = i / 21;
+      const angle = t * Math.PI * 1.40 + Math.PI * 0.30;
+      const outerLayer = i % 2 === 0;
+      const r = outerLayer ? 0.126 : 0.116;
+      const len = outerLayer ? (0.24 + (i % 3) * 0.024) : (0.22 + (i % 3) * 0.022);
+      const strand = new THREE.Mesh(new THREE.CylinderGeometry(outerLayer ? 0.017 : 0.019, 0.009, len, 7), hairMat);
+      strand.position.set(Math.cos(angle) * r, -len * 0.46, -Math.sin(angle) * r * 0.98 - 0.006);
+      strand.rotation.z = Math.cos(angle) * 0.12;
+      strand.rotation.x = -0.06;
       hairSwayGroup.add(strand);
     }
 
@@ -1155,10 +1420,10 @@
       jawPivot.rotation.x = jaw * 0.34 * (1 - press * 0.9);
       const widthScale = 1 + spread * 0.22 - pucker * 0.26;
       const zPush = pucker * 0.011;
-      upperLip.scale.set(widthScale, 1 - press * 0.28, 1 + pucker * 0.25);
-      upperLip.position.set(0, 0.057 - press * 0.0035, 0.120 + zPush);
-      lowerLip.scale.set(widthScale, 1 - press * 0.28, 1 + pucker * 0.25);
-      lowerLip.position.set(0, -0.010 + press * 0.004, 0.071 + zPush);
+      upperLip.scale.set(1.02 * widthScale, 0.22 * (1 - press * 0.28), 0.42 * (1 + pucker * 0.25));
+      upperLip.position.set(0, 0.057 - press * 0.0035, 0.119 + zPush);
+      lowerLip.scale.set(0.96 * widthScale, 0.24 * (1 - press * 0.28), 0.44 * (1 + pucker * 0.25));
+      lowerLip.position.set(0, -0.010 + press * 0.004, 0.070 + zPush);
 
       mouthCorners.forEach(function (mc) {
         mc.position.x = mc.userData.baseX * widthScale;

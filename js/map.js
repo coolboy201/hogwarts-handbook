@@ -355,21 +355,23 @@
 
       const zoneLocations = Object.values(DATA.LOCATIONS).filter((loc) => loc.zone === this.zone);
 
+      const BUILT_3D_IDS = { potions: true, forbidden_forest: true };
       const nodesHtml = zoneLocations.map((loc) => {
         const isCurrent = state.currentLocation === loc.id;
         const isVisited = state.visitedLocations.includes(loc.id);
         const isSelected = this.selectedLocationId === loc.id;
-        const isForestLocked = loc.id === 'forbidden_forest' && !(state.clues.potions && state.clues.library);
+        const isBuilt3D = Boolean(BUILT_3D_IDS[loc.id]);
 
         const classes = ['map-node'];
         if (isCurrent) classes.push('is-current');
         if (isVisited) classes.push('is-visited');
         if (isSelected) classes.push('is-selected');
-        if (isForestLocked) classes.push('is-locked');
 
         let statusText = isCurrent ? '当前位置' : (isVisited ? '已到访' : '未探索');
-        if (loc.id === 'forbidden_forest') {
-          statusText = state.forestCompleted ? '已完成支线' : (isForestLocked ? '待收集线索' : '晚间支线已解锁');
+        if (isBuilt3D) {
+          statusText = '3D 实景已开放 · ' + statusText;
+        } else {
+          statusText = '2D 手册区（3D 待建）· ' + statusText;
         }
 
         const badge = isCurrent
@@ -379,8 +381,8 @@
              </g>`
           : '';
 
-        const lockIcon = isForestLocked
-          ? `<text x="${loc.coords.x + 17}" y="${loc.coords.y - 12}" font-size="13" aria-hidden="true">🔒</text>`
+        const builtMark = isBuilt3D
+          ? `<text x="${loc.coords.x + 17}" y="${loc.coords.y - 12}" font-size="11" fill="#2d6b45" font-weight="700" aria-hidden="true">3D</text>`
           : '';
 
         const houseMark = (loc.houseId && state.house === loc.houseId)
@@ -399,7 +401,7 @@
             <circle class="node-ring" cx="${loc.coords.x}" cy="${loc.coords.y}" r="16" fill="#f5ead3" stroke="#5a4122" stroke-width="2" />
             <circle class="node-core" cx="${loc.coords.x}" cy="${loc.coords.y}" r="9" fill="#7c6240" />
             ${badge}
-            ${lockIcon}
+            ${builtMark}
             ${houseMark}
             <g transform="translate(${loc.coords.x}, ${loc.coords.y + 30})">
               <rect x="-54" y="-11" width="108" height="22" rx="4" fill="rgba(245,234,211,0.9)" stroke="rgba(108,82,46,0.45)" stroke-width="1" />

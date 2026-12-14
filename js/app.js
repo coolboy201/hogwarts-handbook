@@ -198,9 +198,62 @@
     if (mq.logDeveloped) return Q.return_or_tree;
     if (mq.hasPotion) return Q.go_cabin;
     if (mq.briefed) return Q.brew_potion;
-    return Q.talk_professor;
+    return '自由探索中 · 可随时前往魔药教室或林中小屋发现可选支线';
   }
 
+  let devPanelOpen = false;
+  let lastDevTickMs = 0;
+  function updateDevPanelReadout(force) {
+    if (!devPanelOpen) return;
+    const now = Date.now();
+    if (!force && now - lastDevTickMs < 240) return;
+    lastDevTickMs = now;
+    const Engine = window.HogwartsApp.Engine3D;
+    if (!Engine || !Engine.getDevDiagnostics) return;
+    const diag = Engine.getDevDiagnostics();
+    const profEl = document.getElementById('dev-prof-status');
+    const camEl = document.getElementById('dev-cam-status');
+    if (profEl) {
+      profEl.textContent = diag.professor ? diag.professor.summary : '待进入魔药教室检测（默认使用 44×34 连续曲面雕塑教授骨架）';
+    }
+    if (camEl) {
+      camEl.textContent = diag.cameraText;
+    }
+  }
+
+  function setDevModeOpen(flag) {
+    devPanelOpen = Boolean(flag);
+    const panel = document.getElementById('dev-mode-panel');
+    const btn = document.getElementById('hud-dev-toggle');
+    if (panel) panel.hidden = !devPanelOpen;
+    if (btn) btn.classList.toggle('is-active', devPanelOpen);
+    if (devPanelOpen) {
+      if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.exitPointerLock) {
+        window.HogwartsApp.Engine3D.exitPointerLock();
+      }
+      updateDevPanelReadout(true);
+    }
+  }
+
+  function updatePointerLockUI(status) {
+    const resumeBar = document.getElementById('pointer-lock-resume-bar');
+    const statusText = document.getElementById('pointer-lock-status-text');
+    const hintDesktop = document.getElementById('hud-hint-desktop');
+    const showResume = Boolean(currentMode === '3d' && status && !status.isTouch && status.inExplore && !status.locked);
+    if (resumeBar) resumeBar.hidden = !showResume;
+    if (statusText && showResume) {
+      statusText.textContent = status.rejected
+        ? '当前浏览器未启用鼠标锁定 · 已自动切至空白处按住左键拖曳转视角'
+        : '鼠标已释放 · 可点击界面，或在空白画面按住左键拖曳转视角';
+    }
+    if (hintDesktop && status && !status.isTouch) {
+      hintDesktop.textContent = status.locked
+        ? 'WASD 移动 · Shift 冲刺 · Space 跳跃 · 移动鼠标自由转视角（Esc 释放）· E 交互 · F3 开发'
+        : 'WASD 移动 · Shift 冲刺 · Space 跳跃 · 空白处按住左键拖曳转视角（点「继续探索」锁定鼠标）· E 交互';
+    }
+  }
+
+  let lastQuestObjectiveText = '';
   function updateQuestTracker() {
     const pill = document.getElementById('quest-tracker-pill');
     const txt = document.getElementById('quest-objective-text');
@@ -210,7 +263,16 @@
       return;
     }
     pill.hidden = false;
-    txt.textContent = getCurrentQuestObjective();
+    const nextText = getCurrentQuestObjective();
+    if (nextText !== lastQuestObjectiveText) {
+      txt.textContent = nextText;
+      if (lastQuestObjectiveText) {
+        pill.classList.remove('is-updated');
+        void pill.offsetWidth;
+        pill.classList.add('is-updated');
+      }
+      lastQuestObjectiveText = nextText;
+    }
   }
 
   /* ---------------- 3D 场景流程控制 ---------------- */
@@ -263,11 +325,11 @@
     }
   }
 
-  function show3DCorridor() {
+  function show3DCorridor(requestLock) {
     const Engine = window.HogwartsApp.Engine3D;
     if (!Engine || !Engine.isAvailable()) {
       openMapView('great_hall');
-      return;
+      return Promise.resolve(false);
     }
     Engine.cancelPotionsScare();
     hideProfessorSubtitle();
@@ -285,12 +347,15 @@
     document.getElementById('potions-recipe-panel').hidden = true;
     document.getElementById('corridor-inspect-card').hidden = true;
     document.getElementById('corridor-prompt-wrap').hidden = true;
-    document.getElementById('hud3d-location-name').textContent = '码头石阶与入口拱廊';
-    updateTouchRoamUI(true, false);
+    document.getElementById('hud3d-location-name').textContent = '城堡码头 · 黑湖畔';
+    updateTouchRoamUI(true, true);
     updateQuestTracker();
 
     Engine.setPaused(false);
-    Engine.loadScene('corridor');
+    if (requestLock && Engine.requestPointerLock) {
+      Engine.requestPointerLock();
+    }
+    return Engine.loadScene('corridor');
   }
 
   function show3DPotions(startInWorkbench) {
@@ -370,6 +435,11 @@
     if (!pot) return;
     pot.setCameraMode(mode);
     const isBench = mode === 'workbench';
+    if (isBench && Engine.exitPointerLock) {
+      Engine.exitPointerLock();
+    } else if (Engine.notifyInputState) {
+      Engine.notifyInputState();
+    }
     document.getElementById('potions-explore-bar').hidden = isBench;
     document.getElementById('potions-3d-hud').hidden = !isBench;
     document.getElementById('corridor-controls-hint').hidden = isBench;
@@ -449,8 +519,12 @@
     const paper = document.getElementById('patrol-log-paper');
     const hint = document.getElementById('patrol-log-hint');
     const linesWrap = document.getElementById('patrol-log-lines');
+    const readableCard = document.getElementById('patrol-readable-card');
     const useBtn = document.getElementById('btn-use-developing-potion');
     if (!modal || !paper || !hint || !linesWrap || !useBtn) return;
+    if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.exitPointerLock) {
+      window.HogwartsApp.Engine3D.exitPointerLock();
+    }
 
     const mq = state.mistQuest;
     paper.classList.remove('is-soaking');
@@ -460,17 +534,19 @@
       hint.hidden = true;
       linesWrap.hidden = false;
       lineEls.forEach(function (el) { el.classList.add('is-visible'); });
+      if (readableCard) readableCard.hidden = false;
       useBtn.hidden = true;
     } else {
       hint.hidden = false;
       linesWrap.hidden = true;
       lineEls.forEach(function (el) { el.classList.remove('is-visible'); });
+      if (readableCard) readableCard.hidden = true;
       if (mq.hasPotion) {
-        hint.textContent = '纸页被林间湿气浸得发暗，墨迹模糊不清。你手里的「显影药水」也许能让字迹重新浮现。';
+        hint.textContent = '【十月廿二 · 巡林记录】「雾起后沿提灯主路过短木桥，小屋窗灯已熄；空心老树东侧灌木有风动，未见异兽。」——纸页下半部被林间湿气浸糊，可用「显影药水」还原隐藏字迹。';
         useBtn.hidden = false;
         useBtn.disabled = false;
       } else {
-        hint.textContent = '巡林簿严重受潮，纸面字迹几乎看不清了。先回魔药教室配一剂「显影药水」，再来这里处理吧。';
+        hint.textContent = '【十月廿二 · 巡林记录】「雾起后沿提灯主路过短木桥，林间空地风声渐歇。点亮桌灯即可在返程岔口望见窗光定位，切忌夜里偏离提灯主路。」（纸页下角受潮模糊，若在魔药教室配成「显影药水」可再回来显影余文。）';
         useBtn.hidden = true;
       }
     }
@@ -486,6 +562,7 @@
     const paper = document.getElementById('patrol-log-paper');
     const hint = document.getElementById('patrol-log-hint');
     const linesWrap = document.getElementById('patrol-log-lines');
+    const readableCard = document.getElementById('patrol-readable-card');
     const useBtn = document.getElementById('btn-use-developing-potion');
     if (!paper || !linesWrap || !useBtn) {
       patrolLogRevealInFlight = false;
@@ -515,6 +592,7 @@
       setTimeout(function () {
         State.updateMistQuest({ logDeveloped: true });
         useBtn.hidden = true;
+        if (readableCard) readableCard.hidden = false;
         patrolLogRevealInFlight = false;
         if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
         pulseHandbook('巡林簿显影成功：「蓝光停在空心树下。这里埋着最后一枚巡林徽记。」');
@@ -758,17 +836,23 @@
     const titleEl = document.getElementById('drawer-title');
     const bodyEl = document.getElementById('drawer-body');
 
+    const isBuilt3D = locId === 'potions' || locId === 'forbidden_forest';
     zoneTag.textContent = DATA.ZONES[loc.zone].label + ' · ' + loc.floorLabel;
     titleEl.textContent = loc.name;
     window.HogwartsApp.Experiences.renderLocationDetail(locId, bodyEl);
+
+    const badge = document.createElement('div');
+    badge.className = 'map-open-badge ' + (isBuilt3D ? 'is-3d' : 'is-2d');
+    badge.textContent = isBuilt3D ? '✓ 3D 实景已开放 · 可直接传送或步行抵达' : '2D 羊皮纸区域（3D 场景待建）';
+    bodyEl.insertBefore(badge, bodyEl.firstChild);
 
     if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.isAvailable()) {
       const actWrap = bodyEl.querySelector('.detail-primary-actions');
       if (actWrap && locId === 'potions') {
         const btn3d = document.createElement('button');
         btn3d.type = 'button';
-        btn3d.className = 'secondary-btn';
-        btn3d.textContent = '进入 3D 魔药教室';
+        btn3d.className = 'brass-btn';
+        btn3d.textContent = '快速前往 3D 魔药教室';
         btn3d.addEventListener('click', function () {
           closeDrawer();
           show3DPotions(false);
@@ -778,12 +862,22 @@
         const btnForest3d = document.createElement('button');
         btnForest3d.type = 'button';
         btnForest3d.className = 'brass-btn';
-        btnForest3d.textContent = '步入 3D 禁林（雾里的蓝光）';
+        btnForest3d.textContent = '快速步入 3D 禁林（自由探索）';
         btnForest3d.addEventListener('click', function () {
           closeDrawer();
           show3DForest();
         });
         actWrap.appendChild(btnForest3d);
+      } else if (actWrap && locId === 'great_hall') {
+        const btnCorridor3d = document.createElement('button');
+        btnCorridor3d.type = 'button';
+        btnCorridor3d.className = 'secondary-btn';
+        btnCorridor3d.textContent = '回到 3D 城堡大门与走廊';
+        btnCorridor3d.addEventListener('click', function () {
+          closeDrawer();
+          show3DCorridor(true);
+        });
+        actWrap.appendChild(btnCorridor3d);
       }
     }
 
@@ -809,6 +903,7 @@
     if (!el) return;
     if (window.HogwartsApp.Engine3D) {
       window.HogwartsApp.Engine3D.cancelPotionsScare();
+      if (window.HogwartsApp.Engine3D.exitPointerLock) window.HogwartsApp.Engine3D.exitPointerLock();
     }
     if (modalId === 'handbook-modal') {
       renderHandbook();
@@ -955,7 +1050,17 @@
     const letterPaper = document.getElementById('letter-paper');
     const crossBtn = document.getElementById('btn-cross-lake');
     const skipBtn = document.getElementById('btn-skip-intro');
+    const directExploreBtn = document.getElementById('btn-direct-explore');
     const continueBtn = document.getElementById('btn-continue-journey');
+
+    function enterDirectFreeExplore() {
+      window.HogwartsApp.Sound.unlockFromGesture();
+      if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.isAvailable()) {
+        show3DCorridor(true);
+      } else {
+        openMapView();
+      }
+    }
 
     sealBtn.addEventListener('click', function () {
       window.HogwartsApp.Sound.unlockFromGesture();
@@ -971,23 +1076,9 @@
       startBoatCrossing();
     });
 
-    skipBtn.addEventListener('click', function () {
-      window.HogwartsApp.Sound.unlockFromGesture();
-      if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.isAvailable()) {
-        show3DCorridor();
-      } else {
-        openMapView();
-      }
-    });
-
-    continueBtn.addEventListener('click', function () {
-      window.HogwartsApp.Sound.unlockFromGesture();
-      if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.isAvailable()) {
-        show3DCorridor();
-      } else {
-        openMapView();
-      }
-    });
+    skipBtn.addEventListener('click', enterDirectFreeExplore);
+    if (directExploreBtn) directExploreBtn.addEventListener('click', enterDirectFreeExplore);
+    continueBtn.addEventListener('click', enterDirectFreeExplore);
 
     updateReturningBanner();
   }
@@ -1078,7 +1169,7 @@
   /* ---------------- 绑定全部交互事件 ---------------- */
   function bindShellEvents() {
     document.getElementById('btn-skip-crossing').addEventListener('click', function () {
-      show3DCorridor();
+      show3DCorridor(true);
     });
 
     document.getElementById('hud-open-map').addEventListener('click', function () {
@@ -1094,6 +1185,59 @@
       State.setSoundEnabled(!state.soundEnabled);
       syncPreferencesUI();
       if (state.soundEnabled) window.HogwartsApp.Sound.playPage();
+    });
+
+    const resumeLockBtn = document.getElementById('btn-resume-pointer-lock');
+    if (resumeLockBtn) {
+      resumeLockBtn.addEventListener('click', function () {
+        if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.requestPointerLock) {
+          window.HogwartsApp.Engine3D.requestPointerLock();
+        }
+      });
+    }
+
+    const toggleQuestBtn = document.getElementById('btn-toggle-quest-tracker');
+    if (toggleQuestBtn) {
+      toggleQuestBtn.addEventListener('click', function () {
+        const pill = document.getElementById('quest-tracker-pill');
+        if (!pill) return;
+        const collapsed = pill.classList.toggle('is-collapsed');
+        pill.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+        toggleQuestBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        toggleQuestBtn.textContent = collapsed ? '展开' : '收起';
+      });
+    }
+
+    const devToggleBtn = document.getElementById('hud-dev-toggle');
+    if (devToggleBtn) { devToggleBtn.addEventListener('click', function () { setDevModeOpen(!devPanelOpen); }); }
+    const devCloseBtn = document.getElementById('btn-dev-close');
+    if (devCloseBtn) { devCloseBtn.addEventListener('click', function () { setDevModeOpen(false); }); }
+    const devColBtn = document.getElementById('btn-dev-colliders');
+    if (devColBtn) {
+      devColBtn.addEventListener('click', function () {
+        const Engine = window.HogwartsApp.Engine3D;
+        if (!Engine || !Engine.setDevCollidersVisible) return;
+        const on = Engine.setDevCollidersVisible(!Engine.devCollidersVisible);
+        devColBtn.textContent = '碰撞体线框：' + (on ? '开' : '关');
+        showToast(on ? '已开启碰撞体线框可视化（红=阻挡，黄=关闭门扇，绿=门洞通行）。' : '已关闭碰撞体线框。');
+      });
+    }
+    function jumpExteriorPreset(preset) {
+      const Engine = window.HogwartsApp.Engine3D;
+      if (!Engine) return;
+      const apply = function () {
+        Engine.setExteriorCameraPreset(preset);
+        updateDevPanelReadout(true);
+      };
+      if (Engine.activeSceneName !== 'corridor') {
+        show3DCorridor(false).then(apply);
+      } else {
+        apply();
+      }
+    }
+    [['btn-cam-free', 'free'], ['btn-cam-dock', 'dock'], ['btn-cam-bridge', 'bridge'], ['btn-cam-gate', 'gate'], ['btn-cam-distant', 'distant']].forEach(function (pair) {
+      const b = document.getElementById(pair[0]);
+      if (b) b.addEventListener('click', function () { jumpExteriorPreset(pair[1]); });
     });
 
     // 手机端独立跳跃键
@@ -1347,6 +1491,20 @@
 
     const Engine = window.HogwartsApp.Engine3D;
     if (Engine && Engine.init({
+      onPointerLockChange: updatePointerLockUI,
+      onToggleDevMode: function () {
+        if (currentMode === '3d') setDevModeOpen(!devPanelOpen);
+      },
+      onDevTick: function () {
+        updateDevPanelReadout(false);
+      },
+      onZoneThresholdChange: function (zoneKey, zoneLabel, mapLocationId) {
+        const locEl = document.getElementById('hud3d-location-name');
+        if (locEl && zoneLabel) locEl.textContent = zoneLabel;
+        if (mapLocationId && window.HogwartsApp.DATA && window.HogwartsApp.DATA.LOCATIONS[mapLocationId]) {
+          State.setLocation(mapLocationId);
+        }
+      },
       onCorridorPrompt: function (item, bubbleProx) {
         const wrap = document.getElementById('corridor-prompt-wrap');
         const btn = document.getElementById('btn-corridor-interact');
@@ -1360,6 +1518,7 @@
         }
       },
       onInspectDetail: function (title, text) {
+        if (Engine.exitPointerLock) Engine.exitPointerLock();
         const card = document.getElementById('corridor-inspect-card');
         document.getElementById('inspect-card-title').textContent = title;
         document.getElementById('inspect-card-text').textContent = text;
@@ -1367,6 +1526,11 @@
         window.HogwartsApp.Sound.playPage();
       },
       onCorridorAction: function (action) {
+        if (action === 'toggle_grand_gate' && Engine.scenes.corridor && Engine.scenes.corridor.toggleGrandGate) {
+          const opened = Engine.scenes.corridor.toggleGrandGate();
+          showToast(opened ? '霍格沃茨城堡正大门已向内敞开，可直接步入室内走廊。' : '城堡正大门已掩上。');
+          return;
+        }
         window.HogwartsApp.Sound.playDoor();
         if (action === 'enter_potions') {
           show3DPotions(false);

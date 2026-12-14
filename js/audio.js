@@ -37,7 +37,7 @@
     osc.stop(now + duration + 0.02);
   }
 
-  function playNoiseBurst(duration, gainVal, filterFreq) {
+  function playNoiseBurst(duration, gainVal, filterFreq, panVal) {
     const audio = ensureContext();
     if (!audio) return;
     const sampleCount = Math.floor(audio.sampleRate * duration);
@@ -55,7 +55,14 @@
     gain.gain.value = gainVal || 0.03;
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(audio.destination);
+    if (typeof panVal === 'number' && typeof audio.createStereoPanner === 'function') {
+      const panner = audio.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, panVal));
+      gain.connect(panner);
+      panner.connect(audio.destination);
+    } else {
+      gain.connect(audio.destination);
+    }
     src.start();
   }
 
@@ -101,6 +108,14 @@
     playDoor() {
       playTone(128, 0.24, 'triangle', 0.04, 0);
       playTone(96, 0.32, 'sine', 0.035, 0.1);
+    },
+    playGrandGate() {
+      // 厚重橡木门轴低沉吱呀声 + 铁闩/门环金属轻碰声
+      playNoiseBurst(0.28, 0.028, 360);
+      playTone(94, 0.36, 'sawtooth', 0.022, 0.02);
+      playTone(76, 0.42, 'triangle', 0.026, 0.14);
+      playTone(540, 0.09, 'triangle', 0.022, 0.04);
+      playTone(820, 0.07, 'sine', 0.015, 0.12);
     },
     playPage() {
       playTone(420, 0.09, 'triangle', 0.025, 0);
@@ -196,6 +211,10 @@
       const f = hollow ? 115 : 138;
       playTone(f, 0.09, 'triangle', hollow ? 0.045 : 0.028, 0);
       playNoiseBurst(0.05, hollow ? 0.026 : 0.015, hollow ? 480 : 620);
+      if (!hollow) {
+        // 小屋内木地板短反射回声（约 75ms slapback）
+        playTone(152, 0.065, 'triangle', 0.011, 0.075);
+      }
     },
     playLanternClick() {
       playTone(860, 0.06, 'triangle', 0.035, 0);
@@ -208,8 +227,12 @@
       playTone(640, 0.36, 'sine', 0.02, 0.28);
     },
     playBushRustle() {
-      playNoiseBurst(0.38, 0.032, 2200);
-      playNoiseBurst(0.26, 0.022, 1600);
+      playNoiseBurst(0.38, 0.032, 2200, -0.45);
+      playNoiseBurst(0.26, 0.022, 1600, 0.35);
+    },
+    playTwigCreak() {
+      playTone(320 + Math.random() * 140, 0.08, 'triangle', 0.014, 0);
+      playNoiseBurst(0.09, 0.012, 1950, (Math.random() - 0.5) * 0.8);
     },
     duckAmbient(flag) {
       this._ducked = Boolean(flag);
@@ -230,11 +253,18 @@
           if (!enabled || self._forestZone === 'off') return;
           const duck = self._ducked ? 0.25 : 1.0;
           if (self._forestZone === 'cabin') {
-            playNoiseBurst(0.6, 0.007 * duck, 320);
+            playNoiseBurst(0.65, 0.007 * duck, 300, 0);
           } else {
-            playNoiseBurst(0.75, 0.012 * duck, 440 + Math.random() * 180);
-            if (self._streamProx > 0.12) {
-              playNoiseBurst(0.55, (0.012 + self._streamProx * 0.026) * duck, 1250 + Math.random() * 350);
+            const windPan = Math.sin(Date.now() * 0.00045) * 0.55;
+            playNoiseBurst(0.85, 0.013 * duck, 410 + Math.random() * 210, windPan);
+            if (self._streamProx > 0.1) {
+              playNoiseBurst(0.6, (0.012 + self._streamProx * 0.028) * duck, 1280 + Math.random() * 380, -windPan * 0.35);
+            }
+            const r = Math.random();
+            if (r < 0.18) {
+              playTone(280 + Math.random() * 120, 0.07, 'triangle', 0.01 * duck, 0.15);
+            } else if (r > 0.86) {
+              playNoiseBurst(0.28, 0.011 * duck, 2100, (Math.random() - 0.5) * 1.1);
             }
           }
         }, 1250);

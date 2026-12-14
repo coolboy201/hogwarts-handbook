@@ -12,8 +12,16 @@
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
     if (key === 'aged_wood_bench') {
-      ctx.fillStyle = '#47301f';
+      ctx.fillStyle = '#4a3220';
       ctx.fillRect(0, 0, 256, 256);
+      // 木纹纤维与边缘磨损亮边
+      for (let y = 0; y < 256; y += 6) {
+        ctx.fillStyle = y % 12 === 0 ? 'rgba(138,98,66,0.16)' : 'rgba(28,18,10,0.18)';
+        ctx.fillRect(0, y, 256, 3);
+      }
+      ctx.fillStyle = 'rgba(195,152,108,0.14)';
+      ctx.fillRect(0, 0, 256, 10);
+      ctx.fillRect(0, 246, 256, 10);
       ctx.strokeStyle = 'rgba(220,195,155,0.22)';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(82, 96, 24, 0, Math.PI * 2); ctx.stroke();
@@ -27,8 +35,9 @@
       ctx.beginPath(); ctx.moveTo(112, 184); ctx.lineTo(112, 198); ctx.moveTo(128, 184); ctx.lineTo(128, 198); ctx.moveTo(144, 184); ctx.lineTo(144, 198); ctx.stroke();
     } else if (key === 'worn_brass') {
       const grad = ctx.createRadialGradient(128, 128, 14, 128, 128, 128);
-      grad.addColorStop(0, '#dfb86b');
-      grad.addColorStop(1, '#7c5d27');
+      grad.addColorStop(0, '#e5c174');
+      grad.addColorStop(0.68, '#b98d44');
+      grad.addColorStop(1, '#755723');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 256, 256);
     } else if (key === 'portrait_corridor') {
@@ -40,17 +49,41 @@
       ctx.lineWidth = 14;
       ctx.strokeRect(7, 7, 242, 242);
     } else {
-      ctx.fillStyle = '#3f4750';
+      ctx.fillStyle = key === 'wet_stone_bump' ? '#7a7a7a' : '#454e58';
       ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = '#252b31';
+      // 交错石砖灰缝 + 修补色块 + 竖向潮湿水渍
+      for (let row = 0; row < 8; row++) {
+        const y = row * 32;
+        const offset = (row % 2) * 32;
+        for (let col = -1; col < 5; col++) {
+          const x = col * 64 + offset;
+          const shade = ((row * 5 + col * 3) & 3) * 6;
+          ctx.fillStyle = key === 'wet_stone_bump'
+            ? 'rgb(' + (116 + shade) + ',' + (116 + shade) + ',' + (116 + shade) + ')'
+            : 'rgb(' + (64 + shade) + ',' + (72 + shade) + ',' + (82 + shade) + ')';
+          ctx.fillRect(x + 2, y + 2, 60, 28);
+        }
+      }
+      ctx.strokeStyle = key === 'wet_stone_bump' ? '#2c2c2c' : '#252c33';
       ctx.lineWidth = 3;
       for (let y = 0; y < 256; y += 32) {
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+      }
+      if (key !== 'wet_stone_bump') {
+        ctx.fillStyle = 'rgba(22, 34, 44, 0.22)';
+        ctx.fillRect(38, 0, 26, 256);
+        ctx.fillRect(168, 48, 34, 208);
       }
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
+    const meta = ASSET_MANIFEST[key];
+    if (meta && meta.srgb && THREE.SRGBColorSpace) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    } else if (THREE.NoColorSpace) {
+      tex.colorSpace = THREE.NoColorSpace;
+    }
     return tex;
   }
 
@@ -104,7 +137,11 @@
             tex.wrapS = THREE.RepeatWrapping;
             tex.wrapT = THREE.RepeatWrapping;
             if (meta.repeat) tex.repeat.set(meta.repeat[0], meta.repeat[1]);
-            if (meta.srgb && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+            if (meta.srgb && THREE.SRGBColorSpace) {
+              tex.colorSpace = THREE.SRGBColorSpace;
+            } else if (THREE.NoColorSpace) {
+              tex.colorSpace = THREE.NoColorSpace;
+            }
             cache[key] = tex;
             result[key] = tex;
             done += 1;
