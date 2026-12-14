@@ -228,9 +228,7 @@
     if (panel) panel.hidden = !devPanelOpen;
     if (btn) btn.classList.toggle('is-active', devPanelOpen);
     if (devPanelOpen) {
-      if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.exitPointerLock) {
-        window.HogwartsApp.Engine3D.exitPointerLock();
-      }
+
       updateDevPanelReadout(true);
     }
   }
@@ -435,9 +433,7 @@
     if (!pot) return;
     pot.setCameraMode(mode);
     const isBench = mode === 'workbench';
-    if (isBench && Engine.exitPointerLock) {
-      Engine.exitPointerLock();
-    } else if (Engine.notifyInputState) {
+    if (Engine.notifyInputState) {
       Engine.notifyInputState();
     }
     document.getElementById('potions-explore-bar').hidden = isBench;
@@ -522,9 +518,7 @@
     const readableCard = document.getElementById('patrol-readable-card');
     const useBtn = document.getElementById('btn-use-developing-potion');
     if (!modal || !paper || !hint || !linesWrap || !useBtn) return;
-    if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.exitPointerLock) {
-      window.HogwartsApp.Engine3D.exitPointerLock();
-    }
+
 
     const mq = state.mistQuest;
     paper.classList.remove('is-soaking');
@@ -903,7 +897,6 @@
     if (!el) return;
     if (window.HogwartsApp.Engine3D) {
       window.HogwartsApp.Engine3D.cancelPotionsScare();
-      if (window.HogwartsApp.Engine3D.exitPointerLock) window.HogwartsApp.Engine3D.exitPointerLock();
     }
     if (modalId === 'handbook-modal') {
       renderHandbook();
@@ -1518,7 +1511,6 @@
         }
       },
       onInspectDetail: function (title, text) {
-        if (Engine.exitPointerLock) Engine.exitPointerLock();
         const card = document.getElementById('corridor-inspect-card');
         document.getElementById('inspect-card-title').textContent = title;
         document.getElementById('inspect-card-text').textContent = text;
