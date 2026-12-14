@@ -142,17 +142,68 @@
       });
     }
 
+    // Open the center bay in the exterior recess, leaving the original pointed arch in place.
+    replaceBox('Suzzallo_West_Facade_Stone_Mesh', 3276, [
+      [-0.215, 0.525, 1.60, 7.20, -3.23, -1.64],
+      [-0.215, 0.525, 1.60, 7.20, 1.64, 3.23],
+      [-0.215, 0.525, 4.86, 7.20, -1.64, 1.64]
+    ]);
     replaceBox('Suzzallo_MainWing_Shell_Stone_Mesh', 24, [
-      [17.05, 18.15, 0, 25.4, -39.6, -1.58],
-      [17.05, 18.15, 0, 25.4, 1.58, 39.6],
-      [17.05, 18.15, 0, 9.04, -1.58, 1.58],
-      [17.05, 18.15, 12.32, 25.4, -1.58, 1.58]
+      [17.05, 18.15, 0, 25.4, -39.6, -1.64],
+      [17.05, 18.15, 0, 25.4, 1.64, 39.6],
+      [17.05, 18.15, 9.04, 12.32, -1.64, -1.58],
+      [17.05, 18.15, 9.04, 12.32, 1.58, 1.64],
+      [17.05, 18.15, 0, 1.60, -1.64, 1.64],
+      [17.05, 18.15, 4.86, 9.04, -1.64, 1.64],
+      [17.05, 18.15, 12.32, 25.4, -1.64, 1.64]
     ]);
     replaceBox('Conn_GrandStairHall_Shell_Mesh', 12, [
       [18.1, 20.0, 8.8, 9.2, -11, 11],
       [20.0, 22.8, 8.8, 9.2, -3.5, 3.5],
       [16.95, 18.1, 9.04, 9.2, -1.58, 1.58]
     ]);
+  }
+
+  function makeWestDoor(THREE, x, oak, stone, hardware, registerDoor, prefix) {
+    const door = new THREE.Group();
+    door.position.set(x, 1.60, 0);
+
+    function piece(parent, material, width, height, depth, x, y, z) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      return mesh;
+    }
+
+    [-1, 1].forEach(function (side) {
+      piece(door, stone, 0.46, 3.25, 0.22, 0, 1.625, side * 1.65);
+      const hinge = new THREE.Group();
+      hinge.position.z = side * 1.56;
+      door.add(hinge);
+      const center = -side * 0.77;
+      piece(hinge, oak, 0.16, 3.10, 1.54, 0, 1.57, center);
+
+      [-1, 1].forEach(function (face) {
+        [0.25, 1.55, 2.95].forEach(function (height) {
+          piece(hinge, oak, 0.045, 0.13, 1.47, face * 0.09, height, center);
+        });
+        [0.13, 1.40].forEach(function (offset) {
+          piece(hinge, oak, 0.045, 2.64, 0.11, face * 0.09, 1.59, -side * offset);
+        });
+        [0.65, 2.47].forEach(function (height) {
+          piece(hinge, hardware, 0.035, 0.075, 0.56, face * 0.10, height, -side * 0.32);
+        });
+        const pull = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.017, 8, 16), hardware);
+        pull.rotation.y = Math.PI / 2;
+        pull.position.set(face * 0.12, 1.37, -side * 1.28);
+        hinge.add(pull);
+      });
+
+      registerDoor(prefix + (side === -1 ? '_L' : '_R'), hinge);
+    });
+    piece(door, stone, 0.46, 0.22, 3.52, 0, 3.22, 0);
+    piece(door, stone, 0.60, 0.10, 3.48, 0, -0.05, 0);
+    return door;
   }
 
   function createLibrarySceneFromGLB(THREE, glbResult, textures, options) {
@@ -211,16 +262,30 @@
 
     // 收集可交互门节点用于开门平滑摆动动画
     const interactiveDoors = {};
-    modelRoot.traverse(function (obj) {
-      if (obj.userData && obj.userData.gltfExtras && obj.userData.gltfExtras.interaction_type === 'door') {
-        interactiveDoors[obj.name] = {
-          obj: obj,
-          baseRotY: obj.rotation.y || 0,
-          openTarget: 0,
-          openProgress: 0
-        };
-      }
+    function registerDoor(name, obj) {
+      interactiveDoors[name] = { obj, baseRotY: obj.rotation.y, openTarget: 0, openProgress: 0 };
+    }
+    const westExterior = 'Suzzallo_West_Entrance_Door_Center';
+    const westInterior = 'Suzzallo_Hall_West_Door';
+    ['_L', '_R'].forEach(function (side) {
+      const leaf = modelRoot.getObjectByName(westExterior + side);
+      if (leaf) leaf.removeFromParent();
     });
+    modelRoot.traverse(function (obj) {
+      if (obj.userData.gltfExtras?.interaction_type === 'door') registerDoor(obj.name, obj);
+    });
+    const doorOak = new THREE.MeshStandardMaterial({
+      color: 0x8a6040, map: makeProceduralTexture(THREE, 'oak'), roughness: 0.83
+    });
+    const doorStone = new THREE.MeshStandardMaterial({
+      color: 0xc4ac87, map: makeProceduralTexture(THREE, 'sandstone'), roughness: 0.87
+    });
+    const doorIron = new THREE.MeshStandardMaterial({ color: 0x625344, roughness: 0.49, metalness: 0.55 });
+    const outdoorDoor = makeWestDoor(THREE, 0.25, doorOak, doorStone, doorIron, registerDoor, westExterior);
+    const hallDoor = makeWestDoor(THREE, 17.9, doorOak, doorStone, doorIron, registerDoor, westInterior);
+    outdoorDoor.name = westExterior;
+    hallDoor.name = westInterior;
+    scene.add(outdoorDoor, hallDoor);
 
     // 3. 场景内功能性引导物：
     // (a) Red Square 城堡返回传送拱门标志（x=-15.2, z=0，面向东，落地在 x=-11.5 时位于身后，不会误触发）
@@ -526,16 +591,18 @@
       },
       {
         id: 'suzzallo_west_portal_in',
-        pos: new THREE.Vector3(-0.3, 1.60, 0.0),
-        radius: 3.4,
+        pos: new THREE.Vector3(-0.55, 1.60, 0.0),
+        zone: 'red_square',
+        radius: 2.65,
         yTol: 2.0,
         label: '推开 Suzzallo 正门 · 进入宏伟楼梯厅与三楼阅览室（E）',
         action: 'enter_suzzallo_hall'
       },
       {
         id: 'suzzallo_hall_to_redsquare',
-        pos: new THREE.Vector3(18.7, 1.60, 0.0),
-        radius: 2.5,
+        pos: new THREE.Vector3(18.55, 1.60, 0.0),
+        zone: 'suzzallo_hall_lower',
+        radius: 2.3,
         yTol: 1.8,
         label: '走出 Suzzallo 正门 · 返回 Red Square 广场（E）',
         action: 'exit_to_redsquare'
@@ -543,6 +610,7 @@
       {
         id: 'suzzallo_hall_to_allen',
         pos: new THREE.Vector3(32.4, 1.60, 0.0),
+        zone: 'suzzallo_hall_lower',
         radius: 2.8,
         yTol: 1.8,
         label: '穿过连廊 · 前往 Allen North 公共大厅（E）',
@@ -551,6 +619,7 @@
       {
         id: 'suzzallo_3f_enter_rr',
         pos: new THREE.Vector3(18.7, 9.20, 0.0),
+        zone: 'suzzallo_hall_upper',
         radius: 2.6,
         yTol: 1.8,
         label: '推开橡木双门 · 步入 Suzzallo 三楼阅览室（E）',
@@ -559,6 +628,7 @@
       {
         id: 'rr_exit_to_hall',
         pos: new THREE.Vector3(16.2, 9.20, 0.0),
+        zone: 'suzzallo_rr',
         radius: 2.6,
         yTol: 1.8,
         label: '走出阅览室 · 回到三楼宏伟楼梯厅（E）',
@@ -624,15 +694,21 @@
       targetRing.material.opacity = 0;
     }
 
+    let westDoorOpenUntil = 0;
+    let sceneTime = 0;
+
     function performTransition(action) {
+      if (action === 'enter_suzzallo_hall' || action === 'exit_to_redsquare') {
+        swingDoorPair(westExterior, true);
+        swingDoorPair(westInterior, true);
+        westDoorOpenUntil = sceneTime + 2.2;
+      }
       if (action === 'enter_suzzallo_hall') {
-        swingDoorPair('Suzzallo_West_Entrance_Door_Center', true);
         teleportTo(19.6, 1.60, 0.0, -Math.PI / 2, 0.10);
         return { label: 'Suzzallo 宏伟楼梯厅 · 一层' };
       }
       if (action === 'exit_to_redsquare') {
-        swingDoorPair('Suzzallo_West_Entrance_Door_Center', true);
-        teleportTo(-2.2, getFloorY(-2.2, 0.0, 1.60), 0.0, Math.PI / 2, 0.02);
+        teleportTo(-3.3, getFloorY(-3.3, 0.0, 1.60), 0.0, Math.PI / 2, 0.02);
         return { label: 'Red Square · Suzzallo 正立面' };
       }
       if (action === 'enter_reading_room') {
@@ -683,7 +759,10 @@
     function resolveSubZone(x, y, z) {
       if (y >= 7.2 && x >= 1.15 && x <= 17.1) return { key: 'suzzallo_rr', label: 'Suzzallo 三楼阅览室' };
       if (x >= 18.2 && x <= 33.5 && Math.abs(z) <= 11.0) {
-        return { key: 'suzzallo_hall', label: y >= 7.2 ? 'Suzzallo 宏伟楼梯厅 · 三层' : 'Suzzallo 宏伟楼梯厅' };
+        const floor = getFloorY(x, z, y);
+        if (floor >= 9.15) return { key: 'suzzallo_hall_upper', label: 'Suzzallo 宏伟楼梯厅 · 三层' };
+        if (floor > 1.85) return { key: 'suzzallo_hall_stairs', label: 'Suzzallo 宏伟楼梯厅 · 楼梯' };
+        return { key: 'suzzallo_hall_lower', label: 'Suzzallo 宏伟楼梯厅 · 一层' };
       }
       if (x >= 57.0 && x <= 77.0 && z >= -24.5 && z <= -6.4) return { key: 'allen_lobby', label: 'Allen Library North · 一层公共大厅' };
       if (x >= 50.6 && Math.abs(z) <= 6.5) return { key: 'allen_arcade', label: 'Allen 80英尺采光拱廊' };
@@ -693,6 +772,9 @@
     let stepTimer = 0;
 
     function update(dt, elapsed, camera, keys, reducedMotion, joyVec) {
+      sceneTime += dt;
+      swingDoorPair(westExterior, sceneTime < westDoorOpenUntil);
+      swingDoorPair(westInterior, sceneTime < westDoorOpenUntil);
       // 1. 门扇平滑开合 & 巡查日志光环微脉动
       Object.keys(interactiveDoors).forEach(function (name) {
         const d = interactiveDoors[name];
@@ -802,10 +884,12 @@
       }
 
       // 5. 查找当前楼层最近交互点
+      const zInfo = resolveSubZone(player.pos.x, player.pos.y, player.pos.z);
       let nearest = null;
       let minDist = Infinity;
       for (let i = 0; i < interactables.length; i++) {
         const item = interactables[i];
+        if (item.zone && item.zone !== zInfo.key) continue;
         if (Math.abs(player.pos.y - item.pos.y) > (item.yTol || 2.0)) continue;
         const d = Math.hypot(player.pos.x - item.pos.x, player.pos.z - item.pos.z);
         if (d <= item.radius && d < minDist) {
@@ -814,7 +898,6 @@
         }
       }
 
-      const zInfo = resolveSubZone(player.pos.x, player.pos.y, player.pos.z);
       return {
         promptItem: nearest,
         zoneKey: zInfo.key,

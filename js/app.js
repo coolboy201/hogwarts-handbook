@@ -552,6 +552,8 @@
 
     const trans = lib.performTransition && lib.performTransition(action);
     if (trans) {
+      Engine.libraryPrompt = null;
+      document.getElementById('corridor-prompt-wrap').hidden = true;
       if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playDoor();
       const locEl = document.getElementById('hud3d-location-name');
       if (locEl && trans.label) locEl.textContent = trans.label;

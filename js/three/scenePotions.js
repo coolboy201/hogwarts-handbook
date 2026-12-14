@@ -32,6 +32,84 @@
     return last;
   }
 
+  function createFlagstoneMaterial(THREE, lowDetail) {
+    // Bake the joints, deposits and wear once into room-sized textures. The floor
+    // still uses the original, flat geometry for both walking and picking.
+    const size = lowDetail ? 512 : 1024;
+    const color = new Uint8Array(size * size * 4);
+    const relief = lowDetail ? null : new Uint8Array(color.length);
+
+    function grain(x, y) {
+      const n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+      return ((Math.imul(n ^ (n >>> 13), 1274126177) >>> 12) & 1023) / 1023;
+    }
+
+    function noise(x, y) {
+      const i = Math.floor(x), j = Math.floor(y);
+      const dx = x - i, dy = y - j;
+      const u = dx * dx * (3 - 2 * dx), v = dy * dy * (3 - 2 * dy);
+      const top = THREE.MathUtils.lerp(grain(i, j), grain(i + 1, j), u);
+      const bottom = THREE.MathUtils.lerp(grain(i, j + 1), grain(i + 1, j + 1), u);
+      return THREE.MathUtils.lerp(top, bottom, v) - 0.5;
+    }
+
+    for (let y = 0; y < size; y++) {
+      const z = 4.8 - y * 9.6 / size;
+      const row = Math.floor((z + 4.86) * 1.22);
+      const rowEdge = (z + 4.86) * 1.22 - row;
+      for (let x = 0; x < size; x++) {
+        const worldX = x * 9.6 / size - 4.8;
+        const broad = noise(worldX * 2.1, z * 2.1);
+        const chip = noise(worldX * 14 + 11, z * 14 + 11);
+        const speck = grain(x + 83, y + 47) - 0.5;
+        const slabX = (worldX + 5.15 + (row % 2) * 0.53) * 0.95;
+        const column = Math.floor(slabX);
+        const across = slabX - column;
+        const edge = Math.min(across, 1 - across, rowEdge, 1 - rowEdge) + chip * 0.022;
+        const bevel = THREE.MathUtils.smoothstep(edge, 0.014, 0.038);
+        const slab = (grain(column + 31, row + 11) - 0.5) * 18;
+        const traffic = Math.exp(-worldX * worldX * 0.75) * 5;
+        const damp = Math.max(0, Math.abs(worldX) + broad * 0.5 - 3.92) * 15;
+        const legDist = Math.hypot(Math.abs(worldX) - 1.22, Math.abs(z + 0.4) - 0.48);
+        const contact = Math.max(0, 1 - legDist / 0.28) * 25;
+        const spill = Math.max(0, 1 - Math.hypot(worldX - 0.65, z - 0.31) * 1.85 + chip * 0.28);
+        const stone = 88 + slab + broad * 24 + chip * 13 + speck * 11 + traffic - damp - contact - spill * 9;
+        const tone = Math.round(THREE.MathUtils.lerp(40 + chip * 12, stone, bevel));
+        const i = (y * size + x) * 4;
+        color[i] = tone;
+        color[i + 1] = tone + 4 + Math.round(spill * 2);
+        color[i + 2] = tone + 8;
+        color[i + 3] = 255;
+        if (relief) {
+          const height = Math.round(THREE.MathUtils.lerp(52, 156 + broad * 26 + chip * 20 + speck * 9, bevel));
+          relief[i] = relief[i + 1] = relief[i + 2] = height;
+          relief[i + 3] = 255;
+        }
+      }
+    }
+
+    function makeTexture(bytes) {
+      const texture = new THREE.DataTexture(bytes, size, size);
+      texture.magFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      texture.anisotropy = 4;
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    const map = makeTexture(color);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({
+      map,
+      bumpMap: relief ? makeTexture(relief) : null,
+      bumpScale: 0.025,
+      roughness: 0.94,
+      metalness: 0,
+      envMapIntensity: 0.24
+    });
+  }
+
   function createPotionsScene(THREE, textures, options) {
     const isMobile = Boolean(options && options.isMobile);
     const quality = (options && options.quality) || (isMobile ? 'low' : 'high');
@@ -78,12 +156,7 @@
       roughness: 0.78,
       metalness: 0.08
     });
-    const wetFloorMat = new THREE.MeshStandardMaterial({
-      map: textures.wet_stone_albedo || null,
-      color: 0x525d68,
-      roughness: 0.36,
-      metalness: 0.14
-    });
+    const flagstoneMat = createFlagstoneMaterial(THREE, isMobile || quality === 'low');
     const shelfWoodMat = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.78 });
     const doorWoodMat = new THREE.MeshStandardMaterial({
       map: textures.aged_wood_bench || null,
@@ -98,7 +171,7 @@
     });
 
     // 2. 哥特式地下教室空间、拱柱与南墙敞开门洞
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.2, 9.6), wetFloorMat);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.2, 9.6), flagstoneMat);
     floor.position.set(0, -0.1, 0);
     floor.receiveShadow = true;
     floor.userData = { walkable: true };

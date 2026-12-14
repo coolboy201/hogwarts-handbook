@@ -578,7 +578,7 @@
         }
 
         if (e.code === 'KeyE' && self.activeSceneName === 'library' && self.libraryPrompt && self.callbacks.onLibraryAction) {
-          self.callbacks.onLibraryAction(self.libraryPrompt.action);
+          if (!e.repeat) self.callbacks.onLibraryAction(self.libraryPrompt.action);
           return;
         }
 
