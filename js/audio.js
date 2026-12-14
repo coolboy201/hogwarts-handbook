@@ -124,6 +124,13 @@
       playTone(420, 0.09, 'triangle', 0.025, 0);
       playTone(520, 0.11, 'sine', 0.02, 0.05);
     },
+    playPaperRustle() {
+      // 阅览室旁抄写室门口极轻的翻纸与书页摩挲声
+      playNoiseBurst(0.24, 0.016, 2650, -0.25);
+      setTimeout(function () {
+        playNoiseBurst(0.18, 0.012, 3100, 0.15);
+      }, 140);
+    },
     playPourPowder() {
       playNoiseBurst(0.42, 0.03, 2400);
       playTone(310, 0.28, 'sine', 0.024, 0.12);

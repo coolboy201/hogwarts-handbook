@@ -27,6 +27,22 @@
     };
   }
 
+  function createDefaultChapter1() {
+    return {
+      labNoteSeen: false,
+      loanRegisterRead: false,
+      savedSeatRead: false,
+      catalogNoteRead: false,
+      aileenWalked: false,
+      bookFound: false,
+      steleExamined: false,
+      hasRubbing: false,
+      choice: null, // 'aileen' | 'will'
+      aileenConfronted: false,
+      completed: false
+    };
+  }
+
   function createDefaultState() {
     return {
       hasEnteredSchool: false,
@@ -42,6 +58,7 @@
       forestCompleted: false,
       forestDiscovery: '',
       mistQuest: createDefaultMistQuest(),
+      chapter1: createDefaultChapter1(),
       graphics: createDefaultGraphics(),
       soundEnabled: false,
       reducedMotion: 'system',
@@ -68,6 +85,7 @@
         clueTexts: { ...base.clueTexts, ...(parsed.clueTexts || {}) },
         observationNotes: { ...(parsed.observationNotes || {}) },
         mistQuest: { ...createDefaultMistQuest(), ...(parsed.mistQuest || {}) },
+        chapter1: { ...createDefaultChapter1(), ...(parsed.chapter1 || {}) },
         graphics: { ...createDefaultGraphics(), ...(parsed.graphics || {}) },
         visitedLocations: Array.isArray(parsed.visitedLocations) && parsed.visitedLocations.length
           ? parsed.visitedLocations
@@ -132,6 +150,11 @@
       state.mistQuest = { ...state.mistQuest, ...(patch || {}) };
       saveState();
       return state.mistQuest;
+    },
+    updateChapter1(patch) {
+      state.chapter1 = { ...state.chapter1, ...(patch || {}) };
+      saveState();
+      return state.chapter1;
     },
     updateGraphics(patch) {
       state.graphics = { ...state.graphics, ...(patch || {}) };
@@ -516,9 +539,105 @@
     }
   }
 
+  function formatTomorrowDateCN() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+
+  function openChapter1Modal(cfg) {
+    const modal = document.getElementById('chapter1-modal');
+    const titleEl = document.getElementById('chapter1-modal-title');
+    const subEl = document.getElementById('chapter1-modal-subtitle');
+    const bodyEl = document.getElementById('chapter1-modal-body');
+    const actionsEl = document.getElementById('chapter1-modal-actions');
+    if (!modal || !titleEl || !bodyEl || !actionsEl) return;
+
+    const Engine = window.HogwartsApp.Engine3D;
+    if (Engine && currentMode === '3d') {
+      if (Engine.exitPointerLock) Engine.exitPointerLock();
+      Engine.setPaused(true);
+    }
+    updateTouchRoamUI(false, false);
+
+    titleEl.textContent = cfg.title || '线索记录';
+    if (subEl) subEl.textContent = cfg.subtitle || '第一章 · 闭馆前的最后一页';
+    bodyEl.innerHTML = cfg.html || '';
+    actionsEl.innerHTML = '';
+
+    const buttons = Array.isArray(cfg.buttons) && cfg.buttons.length
+      ? cfg.buttons
+      : [{ label: '合上继续探索', primary: false, onClick: closeChapter1Modal }];
+
+    buttons.forEach(function (b) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = b.primary ? 'brass-btn' : 'secondary-btn';
+      btn.textContent = b.label;
+      btn.addEventListener('click', function () {
+        if (typeof b.onClick === 'function') b.onClick();
+      });
+      actionsEl.appendChild(btn);
+    });
+
+    modal.hidden = false;
+    if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
+  }
+
+  function closeChapter1Modal() {
+    const modal = document.getElementById('chapter1-modal');
+    if (modal) modal.hidden = true;
+    const Engine = window.HogwartsApp.Engine3D;
+    if (currentMode === '3d' && Engine) {
+      Engine.setPaused(false);
+      const isPotionsBench = Engine.activeSceneName === 'potions' && Engine.scenes.potions && Engine.scenes.potions.getCameraMode() === 'workbench';
+      updateTouchRoamUI(!isPotionsBench, true);
+    }
+  }
+
+  function commitChapter1Choice(who) {
+    const C1 = window.HogwartsApp.DATA.CHAPTER1_DATA;
+    State.updateChapter1({ choice: who, completed: true });
+    if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playChime();
+    if (who === 'aileen') {
+      pulseHandbook('第一章完成：已将石碑拓印交给艾琳。');
+      openChapter1Modal({
+        title: C1.choiceAileenTitle,
+        subtitle: '第一章 · 闭馆前的最后一页（已记入手册）',
+        html: '<p>' + C1.choiceAileenBody + '</p>',
+        buttons: [{ label: '继续自由探索', primary: true, onClick: closeChapter1Modal }]
+      });
+    } else {
+      pulseHandbook('第一章完成：已将石碑拓印交给维尔，获得旧档案室权限。');
+      openChapter1Modal({
+        title: C1.choiceWillTitle,
+        subtitle: '第一章 · 闭馆前的最后一页（已记入手册）',
+        html: '<p>' + C1.choiceWillBody + '</p>',
+        buttons: [{ label: '继续自由探索', primary: true, onClick: closeChapter1Modal }]
+      });
+    }
+  }
+
+  function triggerPotionsChapter1Note(fromPerfect) {
+    if (state.chapter1 && state.chapter1.labNoteSeen) return;
+    const C1 = window.HogwartsApp.DATA && window.HogwartsApp.DATA.CHAPTER1_DATA;
+    if (!C1) return;
+    State.updateChapter1({ labNoteSeen: true });
+    const pot = window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.scenes.potions;
+    if (pot && pot.markLabNoteSplashed) pot.markLabNoteSplashed();
+    pulseHandbook('旧实验单显出一行字：「' + C1.labNoteLine + '」');
+    openChapter1Modal({
+      title: '魔药课旧实验单 · 浮现的字迹',
+      subtitle: '第一章 · 闭馆前的最后一页',
+      html: '<p>' + (fromPerfect ? C1.labNoteFromPerfect : C1.labNoteFromWrong) + '</p><p style="margin-top:10px;color:#e7c47a;"><strong>「' + C1.labNoteLine + '」</strong></p>',
+      buttons: [{ label: '记入手册 · 继续配药或探索', primary: true, onClick: closeChapter1Modal }]
+    });
+  }
+
   function handleLibraryAction(action) {
     const Engine = window.HogwartsApp.Engine3D;
     const lib = Engine && Engine.scenes.library;
+    const C1 = window.HogwartsApp.DATA && window.HogwartsApp.DATA.CHAPTER1_DATA;
     if (!lib) return;
 
     if (action === 'exit_to_corridor') {
@@ -532,21 +651,123 @@
       return;
     }
 
+    if (action === 'read_loan_register' && C1) {
+      const isNew = !state.chapter1.loanRegisterRead;
+      State.updateChapter1({ loanRegisterRead: true });
+      if (isNew) pulseHandbook('抄写室借阅册线索已记入手册：借阅人克拉拉，归还地点 Allen 旧目录柜。');
+      const rowsHtml = C1.loanRegisterOrdinary.map(function (line, idx) {
+        if (idx === 2) {
+          return '<p style="border-left:3px solid #d6aa55;padding-left:10px;color:#f5dfaa;"><strong>' + line + '</strong></p>';
+        }
+        return '<p style="opacity:0.85;">' + line + '</p>';
+      }).join('');
+      openChapter1Modal({
+        title: C1.loanRegisterTitle,
+        subtitle: 'Suzzallo 三楼阅览室 · 抄写室',
+        html: rowsHtml + '<div class="library-margin-reveal" style="margin-top:12px;"><strong>页边手写批注（艾琳的字迹）</strong><p>「' + C1.loanRegisterMargin + '」</p></div>'
+      });
+      return;
+    }
+
+    if (action === 'read_saved_seat' && C1) {
+      const isNew = !state.chapter1.savedSeatRead;
+      State.updateChapter1({ savedSeatRead: true });
+      if (isNew) pulseHandbook('已在长桌远端读到艾琳的留座便条。');
+      openChapter1Modal({
+        title: C1.savedSeatTitle,
+        subtitle: 'Suzzallo 三楼阅览室 · 长桌尽头',
+        html: '<p style="font-size:16px;color:#f5dfaa;">「' + C1.savedSeatNote + '」</p><p style="margin-top:10px;opacity:0.85;">便条压在一本摊开的旧草稿下，旁边留着一个空位。</p>'
+      });
+      return;
+    }
+
+    if (action === 'talk_aileen_library' && C1) {
+      if (state.chapter1.choice === 'will') {
+        State.updateChapter1({ aileenConfronted: true });
+        showProfessorSubtitle('艾琳：' + C1.aileenConfrontLine, 5600, false);
+        openChapter1Modal({
+          title: '同学艾琳 · 三楼阅览室',
+          subtitle: '选择后果 · 维尔线',
+          html: '<p>「' + C1.aileenConfrontLine + '」</p><p style="margin-top:10px;opacity:0.85;">她把怀里的旧笔记抱得更紧了些，一时没有再往你这边靠。</p>'
+        });
+        return;
+      }
+      const bodyText = state.chapter1.bookFound
+        ? '<p>「' + C1.aileenAfterBookLine + '」</p>'
+        : '<p>「' + C1.aileenIntroLine + '」</p><p style="margin-top:10px;">「' + C1.aileenWalkLine + '」</p>';
+      openChapter1Modal({
+        title: '同学艾琳 · 并肩走过阅览室',
+        subtitle: 'Suzzallo 三楼阅览室',
+        html: bodyText,
+        buttons: [{ label: '跟她一起顺着长桌走一段', primary: true, onClick: function () {
+          lib.startAileenWalk();
+          State.updateChapter1({ aileenWalked: true });
+          closeChapter1Modal();
+        } }]
+      });
+      return;
+    }
+
+    if (action === 'inspect_catalog_cabinet' && C1) {
+      const isNew = !state.chapter1.catalogNoteRead;
+      State.updateChapter1({ catalogNoteRead: true });
+      if (isNew) pulseHandbook('在 Allen 旧目录柜抽屉里找到了艾琳留下的便条。');
+      openChapter1Modal({
+        title: C1.catalogCabinetTitle,
+        subtitle: 'Allen Library North · 旧目录柜',
+        html: '<p style="opacity:0.85;">木柜顶面留着一道刚被人用手肘擦开的清晰灰痕，中排抽屉微微拉开，里面折着一张纸条：</p><p style="margin-top:12px;font-size:15px;color:#f5dfaa;border-left:3px solid #d6aa55;padding-left:10px;"><strong>「' + C1.catalogCabinetNote + '」</strong></p>'
+      });
+      return;
+    }
+
+    if (action === 'inspect_missing_book' && C1) {
+      const isNew = !state.chapter1.bookFound;
+      State.updateChapter1({ bookFound: true });
+      if (isNew) {
+        if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+        pulseHandbook('从缺页书封底夹层取得「禁林石碑地图」！可前往禁林入口林缘空地查看石碑。');
+      }
+      openChapter1Modal({
+        title: C1.missingBookTitle,
+        subtitle: 'Suzzallo 三楼阅览室 · 靠窗书架',
+        html: '<p>' + C1.missingBookBody + '</p><div class="library-margin-reveal" style="margin-top:12px;"><strong>封底夹层地图</strong><p>' + C1.missingBookMapNote + '</p></div>'
+      });
+      return;
+    }
+
+    if (action === 'talk_will_allen' && C1) {
+      const ch1 = state.chapter1;
+      if (ch1.choice === 'will') {
+        openChapter1Modal({
+          title: '图书管理员维尔 · 圆形咨询台',
+          subtitle: 'Allen Library North · 导览台与渡鸦群',
+          html: '<p>「' + C1.willAfterChoiceLine + '」</p>'
+        });
+        return;
+      }
+      const btns = [];
+      if (ch1.hasRubbing && !ch1.choice) {
+        btns.push({
+          label: '把林缘石碑拓印交给维尔',
+          primary: true,
+          onClick: function () { commitChapter1Choice('will'); }
+        });
+      }
+      btns.push({ label: '暂且告辞，继续逛大厅', primary: false, onClick: closeChapter1Modal });
+      openChapter1Modal({
+        title: '图书管理员维尔 · 圆形咨询台',
+        subtitle: 'Allen Library North · 公共大厅',
+        html: '<p>「' + C1.willIntroLine + '」</p><p style="margin-top:10px;">「' + C1.willAskClueLine + '」</p><p style="margin-top:10px;opacity:0.78;font-size:13px;">抬头可见通高挑空中的四十只深蓝渡鸦雕塑群，穿行其中可直通东侧采光拱廊与 Suzzallo 连廊。</p>',
+        buttons: btns
+      });
+      return;
+    }
+
     if (action === 'inspect_bhutan_book') {
       if (Engine.exitPointerLock) Engine.exitPointerLock();
       const card = document.getElementById('corridor-inspect-card');
       document.getElementById('inspect-card-title').textContent = '三楼楼梯厅 · 「不丹巨书」展柜';
       document.getElementById('inspect-card-text').textContent = '玻璃展柜内陈列着重达百余磅的超大开本摄影集《Bhutan: A Visual Odyssey Across the Last Himalayan Kingdom》，是 Suzzallo 三楼宏伟楼梯厅的标志性馆藏。';
-      card.hidden = false;
-      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
-      return;
-    }
-
-    if (action === 'inspect_allen_desk') {
-      if (Engine.exitPointerLock) Engine.exitPointerLock();
-      const card = document.getElementById('corridor-inspect-card');
-      document.getElementById('inspect-card-title').textContent = 'Allen Library North · 导览台与渡鸦群';
-      document.getElementById('inspect-card-text').textContent = '前方为圆形咨询服务台、雪松木「知识之桌」与三座特藏展柜；抬头可见悬挂在白色通高挑空中的四十只深蓝渡鸦雕塑群，穿行其中可直通东侧采光拱廊与 Suzzallo 连廊。';
       card.hidden = false;
       if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
       return;
@@ -619,12 +840,62 @@
   function handleForestAction(action) {
     const Engine = window.HogwartsApp.Engine3D;
     const forest = Engine && Engine.scenes.forest;
-    const Q = window.HogwartsApp.DATA.MIST_QUEST_DATA;
+    const C1 = window.HogwartsApp.DATA && window.HogwartsApp.DATA.CHAPTER1_DATA;
     if (!forest) return;
 
     if (action === 'exit_to_castle') {
       if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playStep();
       show3DCorridor();
+    } else if (action === 'inspect_forest_stele' && C1) {
+      const tomorrowStr = formatTomorrowDateCN();
+      const isNew = !state.chapter1.hasRubbing;
+      State.updateChapter1({ steleExamined: true, hasRubbing: true });
+      if (isNew) {
+        if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+        pulseHandbook('已拓印林缘石碑背面刻字：「克拉拉 · ' + tomorrowStr + '」。可交给艾琳或维尔。');
+      }
+      openChapter1Modal({
+        title: C1.steleTitle,
+        subtitle: '禁林入口 · 林缘空地',
+        html: '<p>' + C1.steleFront + '</p><div class="library-margin-reveal" style="margin-top:12px;"><strong>石碑背面新刻（已拓印）</strong><p>刻痕极新，沾着未干的林间苔屑：<strong>「克拉拉 · ' + tomorrowStr + '」</strong>——竟是明天的日期。</p></div>',
+        buttons: [{ label: '收起拓印', primary: true, onClick: closeChapter1Modal }]
+      });
+    } else if (action === 'talk_aileen_forest' && C1) {
+      const ch1 = state.chapter1;
+      if (ch1.choice === 'will') {
+        State.updateChapter1({ aileenConfronted: true });
+        openChapter1Modal({
+          title: '石碑旁的艾琳',
+          subtitle: '选择后果 · 维尔线',
+          html: '<p>「' + C1.aileenConfrontLine + '」</p>'
+        });
+        return;
+      }
+      if (ch1.choice === 'aileen') {
+        openChapter1Modal({
+          title: '石碑旁的艾琳',
+          subtitle: '第一章 · 已约定同行',
+          html: '<p>「' + C1.choiceAileenBody + '」</p>'
+        });
+        return;
+      }
+      const btns = [];
+      if (ch1.hasRubbing) {
+        btns.push({
+          label: '把石碑拓印交给艾琳',
+          primary: true,
+          onClick: function () { commitChapter1Choice('aileen'); }
+        });
+      }
+      btns.push({ label: ch1.hasRubbing ? '先收着（也可带回 Allen 咨询台交给维尔）' : '去看看石碑背面', primary: false, onClick: closeChapter1Modal });
+      openChapter1Modal({
+        title: '林缘石碑旁的艾琳',
+        subtitle: '第一章 · 闭馆前的最后一页',
+        html: ch1.hasRubbing
+          ? '<p>「你拓下来了？……上面果然是姐姐的名字，而且写的是明天的日期。把拓印给我吧，我带你去她最后记笔记的地方。」</p>'
+          : '<p>「石碑就在旁边。绕到背面摸一摸——我总觉得那里刻着不该出现的东西。」</p>',
+        buttons: btns
+      });
     } else if (action === 'pickup_loose_page') {
       if (state.mistQuest.hasLoosePage) return;
       State.updateMistQuest({ hasLoosePage: true });
@@ -790,7 +1061,12 @@
       onSpeechStart: function (line, durationMs) {
         showProfessorSubtitle(line, durationMs || 3200, true);
       },
-      onSpeechEnd: hideProfessorSubtitle
+      onSpeechEnd: hideProfessorSubtitle,
+      onReactionComplete: function () {
+        if (Engine.activeSceneName === 'potions' && pot.getCameraMode() === 'workbench') {
+          triggerPotionsChapter1Note(false);
+        }
+      }
     });
 
     if (!res || res.blocked) return;
@@ -802,6 +1078,13 @@
         pulseHandbook('已配成「显影药水」！任务更新：前往林中小屋。');
       }
       updateQuestTracker();
+      if (!state.chapter1.labNoteSeen) {
+        setTimeout(function () {
+          if (Engine.activeSceneName === 'potions' && pot.getCameraMode() === 'workbench' && !Engine.paused) {
+            triggerPotionsChapter1Note(true);
+          }
+        }, 650);
+      }
     }
 
     const statusEl = document.getElementById('potions-3d-status');
@@ -1113,7 +1396,22 @@
       ? `<div class="handbook-note">${state.forestDiscovery || DATA.FOREST_STORY.discoveryNote}</div>`
       : `<p class="detail-desc">集齐魔药课与图书馆两条线索后，即可在户外「禁林入口」开启晚间支线「走失的提灯」。</p>`;
 
+    const ch1 = state.chapter1 || createDefaultChapter1();
+    const ch1Notes = [];
+    if (ch1.labNoteSeen) ch1Notes.push('✓ 魔药课旧实验单：「闭馆前，去找少了一页的书。」');
+    if (ch1.savedSeatRead) ch1Notes.push('✓ 阅览室留座便条：「等他拍完桌子再来。我知道你会看到那行字。」');
+    if (ch1.loanRegisterRead) ch1Notes.push('✓ 抄写室借阅册：「借阅人：克拉拉。归还地点：Allen 旧目录柜。」（批注：这一行是我姐姐的字。）');
+    if (ch1.catalogNoteRead) ch1Notes.push('✓ Allen 旧目录柜便条：「我把那本缺了一页的书放回阅览室了，在长桌尽头靠窗的书架上。翻开前，先看看封底。——艾琳」');
+    if (ch1.bookFound) ch1Notes.push('✓ 缺页旧书封底夹层地图：指向禁林入口林缘石碑。');
+    if (ch1.hasRubbing) ch1Notes.push('✓ 已取得林缘石碑背面拓印（克拉拉与明天的日期）。');
+    if (ch1.choice === 'aileen') ch1Notes.push('★ 结局选择：已将拓印交给艾琳，约定同去寻迹并暂对维尔保密。');
+    if (ch1.choice === 'will') ch1Notes.push('★ 结局选择：已将拓印交给维尔，获得旧档案室查阅权限。');
+    const ch1Html = ch1Notes.length
+      ? ch1Notes.map((txt) => `<div class="handbook-note">${txt}</div>`).join('')
+      : `<p class="detail-desc">尚未触发第一章线索。可在魔药教室配药，或直接前往 Suzzallo 与 Allen 图书馆自由探索。</p>`;
+
     container.innerHTML = `
+      <section class="handbook-section"><h3>第一章 · 闭馆前的最后一页</h3>${ch1Html}</section>
       <section class="handbook-section"><h3>原创支线 · 雾里的蓝光</h3>${mistQuestHtml}</section>
       <section class="handbook-section"><h3>学院标记</h3>${houseBlock}</section>
       <section class="handbook-section"><h3>探索足迹（${state.visitedLocations.length}/${allLocs.length}）</h3><div class="handbook-grid">${locChips}</div></section>
@@ -1398,7 +1696,7 @@
         apply();
       }
     }
-    [['btn-cam-lib-facade', 'facade'], ['btn-cam-lib-rr', 'reading_room'], ['btn-cam-lib-desk', 'reading_desk'], ['btn-cam-lib-allen', 'allen_lobby']].forEach(function (pair) {
+    [['btn-cam-lib-facade', 'facade'], ['btn-cam-lib-rr', 'reading_room'], ['btn-cam-lib-desk', 'reading_desk'], ['btn-cam-lib-allen', 'allen_lobby'], ['btn-cam-lib-door1f', 'door_1f_inside'], ['btn-cam-lib-door3f', 'door_3f_rr']].forEach(function (pair) {
       const b = document.getElementById(pair[0]);
       if (b) b.addEventListener('click', function () { jumpLibraryPreset(pair[1]); });
     });
@@ -1567,15 +1865,17 @@
       btn.addEventListener('click', function () {
         const target = btn.getAttribute('data-close-modal');
         if (target === 'library-log-modal') closeLibraryLogModal();
+        else if (target === 'chapter1-modal') closeChapter1Modal();
         else closeModal(target);
       });
     });
-    ['handbook-modal', 'settings-modal', 'patrol-log-modal', 'library-log-modal'].forEach(function (id) {
+    ['handbook-modal', 'settings-modal', 'patrol-log-modal', 'library-log-modal', 'chapter1-modal'].forEach(function (id) {
       const backdrop = document.getElementById(id);
       if (backdrop) {
         backdrop.addEventListener('click', function (e) {
           if (e.target === backdrop) {
             if (id === 'library-log-modal') closeLibraryLogModal();
+            else if (id === 'chapter1-modal') closeChapter1Modal();
             else closeModal(id);
           }
         });
@@ -1671,7 +1971,8 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      if (!document.getElementById('library-log-modal').hidden) closeLibraryLogModal();
+      if (!document.getElementById('chapter1-modal').hidden) closeChapter1Modal();
+      else if (!document.getElementById('library-log-modal').hidden) closeLibraryLogModal();
       else if (!document.getElementById('patrol-log-modal').hidden) closeModal('patrol-log-modal');
       else if (!document.getElementById('handbook-modal').hidden) closeModal('handbook-modal');
       else if (!document.getElementById('settings-modal').hidden) closeModal('settings-modal');

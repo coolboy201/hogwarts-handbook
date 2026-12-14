@@ -471,6 +471,44 @@
     }
     scene.add(distantBush);
 
+    /* ---------- 7b. 第一章《闭馆前的最后一页》：林缘空地旧石碑与石碑旁的艾琳 NPC ---------- */
+    const STELE_X = -2.55;
+    const STELE_Z = 15.0;
+    const steleY = getGroundY(STELE_X, STELE_Z);
+    const steleGroup = new THREE.Group();
+    steleGroup.position.set(STELE_X, steleY, STELE_Z);
+    const steleStoneMat = new THREE.MeshStandardMaterial({ color: 0x5c666d, roughness: 0.90, metalness: 0.04 });
+    const steleMossMat = new THREE.MeshStandardMaterial({ color: 0x3b4f3a, roughness: 0.92, metalness: 0.02 });
+    const stelePlinth = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.28, 0.62), steleStoneMat);
+    stelePlinth.position.y = 0.14;
+    steleGroup.add(stelePlinth);
+    const steleSlab = new THREE.Mesh(new THREE.BoxGeometry(0.82, 1.58, 0.30), steleStoneMat);
+    steleSlab.position.y = 1.02;
+    steleSlab.rotation.z = 0.03;
+    steleSlab.castShadow = true;
+    steleGroup.add(steleSlab);
+    const steleCap = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.34, 4), steleStoneMat);
+    steleCap.rotation.y = Math.PI / 4;
+    steleCap.position.y = 1.96;
+    steleGroup.add(steleCap);
+    const steleMoss = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.24, 0.32), steleMossMat);
+    steleMoss.position.set(0, 0.42, 0);
+    steleGroup.add(steleMoss);
+    const steleLanternGlow = new THREE.PointLight(0x8ec4eb, 4.2, 5.2, 1.8);
+    steleLanternGlow.position.set(0.4, 1.35, 0.55);
+    steleGroup.add(steleLanternGlow);
+    scene.add(steleGroup);
+
+    let forestAileen = null;
+    const AILEEN_FX = -1.65;
+    const AILEEN_FZ = 14.7;
+    if (window.HogwartsApp.Models && window.HogwartsApp.Models.createAileenNPC) {
+      forestAileen = window.HogwartsApp.Models.createAileenNPC(THREE);
+      forestAileen.position.set(AILEEN_FX, getGroundY(AILEEN_FX, AILEEN_FZ), AILEEN_FZ);
+      forestAileen.rotation.y = 0.65;
+      scene.add(forestAileen);
+    }
+
     /* ---------- 8. 视角 2：浅溪、河石、磨损短木桥与东侧溪畔湿石 ---------- */
     const creek = new THREE.Mesh(new THREE.PlaneGeometry(46, 3.8), waterMat);
     creek.rotation.x = -Math.PI / 2;
@@ -911,10 +949,27 @@
       camera.rotation.y = player.yaw;
       camera.rotation.x = player.pitch;
 
+      if (forestAileen && forestAileen.userData && forestAileen.userData.animate) {
+        const toPlayer = Math.atan2(player.pos.x - AILEEN_FX, player.pos.z - AILEEN_FZ);
+        forestAileen.rotation.y += (toPlayer - forestAileen.rotation.y) * Math.min(1, dt * 3.0);
+        forestAileen.userData.animate(elapsed, false, 0);
+      }
+
       // 情景交互判定
+      const ch1 = window.HogwartsApp.State?.get().chapter1 || {};
       let promptItem = null;
       if (player.pos.z > 20.9) {
         promptItem = { action: 'exit_to_castle', label: '沿石路返回城堡入口' };
+      } else if (Math.hypot(player.pos.x - STELE_X, player.pos.z - STELE_Z) < 2.2) {
+        promptItem = {
+          action: 'inspect_forest_stele',
+          label: ch1.hasRubbing ? '再次查看林缘旧石碑背面刻字（E）' : '查看林缘旧石碑并拓印背面刻字（E）'
+        };
+      } else if (forestAileen && Math.hypot(player.pos.x - AILEEN_FX, player.pos.z - AILEEN_FZ) < 2.4) {
+        promptItem = {
+          action: 'talk_aileen_forest',
+          label: ch1.hasRubbing && !ch1.choice ? '与石碑旁的艾琳交谈 / 决定拓印去向（E）' : '与石碑旁的艾琳交谈（E）'
+        };
       } else if (!q.hasLoosePage && Math.hypot(player.pos.x - 9.72, player.pos.z + 1.62) < 2.2) {
         promptItem = { action: 'pickup_loose_page', label: '拾取「脱落的巡林记录」' };
       } else if (q.logDeveloped && !q.hasCrest && Math.hypot(player.pos.x - (HOLLOW_X + 0.25), player.pos.z - (HOLLOW_Z + 0.45)) < 2.5) {

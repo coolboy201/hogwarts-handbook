@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>霍格沃茨入学手册 · 3D 新生夜游</title>
-  <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，探索 Suzzallo 与 Allen 图书馆，联动羊皮纸地图、分院与禁林支线。" />
+  <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，探索 Suzzallo 与 Allen 图书馆并体验第一章《闭馆前的最后一页》，联动羊皮纸地图、分院与禁林支线。" />
   <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
@@ -160,6 +160,8 @@
           <button type="button" id="btn-cam-lib-rr" class="secondary-btn dev-mini-btn">2 阅览室长轴</button>
           <button type="button" id="btn-cam-lib-desk" class="secondary-btn dev-mini-btn">3 桌边近景</button>
           <button type="button" id="btn-cam-lib-allen" class="secondary-btn dev-mini-btn">4 Allen 大厅</button>
+          <button type="button" id="btn-cam-lib-door1f" class="secondary-btn dev-mini-btn">5 一楼正门内侧</button>
+          <button type="button" id="btn-cam-lib-door3f" class="secondary-btn dev-mini-btn">6 三楼阅览室门</button>
         </div>
       </div>
       <div class="dev-panel-section">
@@ -531,6 +533,23 @@
         <div class="patrol-log-actions">
           <button type="button" id="btn-close-library-log" class="secondary-btn">合上日志继续漫游</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 第一章《闭馆前的最后一页》线索阅读与分支选择弹层 ================= -->
+  <div id="chapter1-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="chapter1-modal-title" hidden>
+    <div class="modal-panel library-log-panel">
+      <div class="modal-header">
+        <h2 id="chapter1-modal-title">线索记录</h2>
+        <button type="button" class="close-btn" data-close-modal="chapter1-modal" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="parchment-book">
+          <h4 id="chapter1-modal-subtitle">第一章 · 闭馆前的最后一页</h4>
+          <div id="chapter1-modal-body"></div>
+        </div>
+        <div id="chapter1-modal-actions" class="patrol-log-actions"></div>
       </div>
     </div>
   </div>

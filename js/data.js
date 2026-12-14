@@ -545,6 +545,42 @@
     }
   };
 
+  /* 第一章原创主线《闭馆前的最后一页》完整文本与分支数据 */
+  const CHAPTER1_DATA = {
+    title: '闭馆前的最后一页',
+    labNoteLine: '闭馆前，去找少了一页的书。',
+    labNoteFromWrong: '溅在旧实验单上的药液慢慢晕开，纸面浮出一行不属于本课配方的细字：「闭馆前，去找少了一页的书。」',
+    labNoteFromPerfect: '教授瞥了一眼你稳妥收尾的坩埚，随手把桌角一卷泛黄的旧实验单推过来，让你滴一滴余液试纸——水痕散开后，纸上赫然显出一行字：「闭馆前，去找少了一页的书。」',
+    savedSeatTitle: '三楼阅览室 · 靠窗长桌留座便条',
+    savedSeatNote: '等他拍完桌子再来。我知道你会看到那行字。',
+    loanRegisterTitle: '抄写室旧桌 · 摊开的借阅册',
+    loanRegisterOrdinary: [
+      '十月十四日 · 《北境草药图谱》 · 借阅人：马库斯 · 已归还（三楼北架）',
+      '十月十六日 · 《夜雾星历补遗》 · 借阅人：海伦娜 · 已归还（特藏柜）',
+      '十月十八日 · 《禁林界碑考（残本）》 · 借阅人：克拉拉。归还地点：Allen 旧目录柜。'
+    ],
+    loanRegisterCircled: '借阅人：克拉拉。归还地点：Allen 旧目录柜。',
+    loanRegisterMargin: '这一行是我姐姐的字。',
+    catalogCabinetTitle: 'Allen 旧目录柜 · 半拉开的抽屉便条',
+    catalogCabinetNote: '我把那本缺了一页的书放回阅览室了，在长桌尽头靠窗的书架上。翻开前，先看看封底。——艾琳',
+    missingBookTitle: '靠窗书架 · 少了一页的旧书',
+    missingBookBody: '书脊磨得发白，第 47 页被利落地撕去，只剩锯齿状纸边。照着便条翻到封底，指尖摸到夹层里折得极平整的一张硬纸——抽出后，是一幅标注着禁林入口边缘石碑方位的手绘夹层地图。',
+    missingBookMapNote: '【夹层地图】标注位置：禁林入口林缘空地西侧，警示牌与提灯转角旁的旧石碑。背面有刻字。',
+    aileenIntroLine: '你果然来了。别出声，跟我顺着长桌走一段——维尔前天收走了我的野外笔记，说那里面的路画得不对。',
+    aileenWalkLine: '抄写室借阅册上被圈出来的那一行，是我姐姐克拉拉的字。她上周进过禁林，回来以后只留下那本缺了一页的书。',
+    aileenAfterBookLine: '封底的夹层地图指向禁林林缘的旧石碑。我先去林口等你——别急着把找到的东西都交给馆里。',
+    aileenConfrontLine: '你把石碑拓印先交给了维尔？……为什么不先来找我？那上面刻的是我姐姐的名字。',
+    willIntroLine: '欢迎来到 Allen 公共大厅。如果你在找旧档，最好先登记——前阵子有人把馆里的野外笔记带进禁林，回来时连自己走过的路都画不出来。',
+    willAskClueLine: '如果你们在阅览室或林缘石碑那边查到什么新线索，记得带回咨询台给我看一眼，旧档案柜的权限我可以替你批。',
+    willAfterChoiceLine: '拓印我收进馆藏卷宗了。旧档案室的查阅许可已经记在你名下——下次有异常，还是直接来咨询台找我最稳妥。',
+    steleTitle: '禁林林缘 · 苔藓旧石碑',
+    steleFront: '石碑正面刻着早已风化的学院巡林界铭：「雾起勿越此碑，返程认灯而行。」',
+    choiceAileenTitle: '已将石碑拓印交给艾琳',
+    choiceAileenBody: '艾琳盯着拓印上「克拉拉」与明天的日期沉默了片刻，抬头压低声音说：「我带你去姐姐最后记笔记的地方。但在弄清楚之前，这件事先别告诉维尔。」',
+    choiceWillTitle: '已将石碑拓印交给维尔',
+    choiceWillBody: '维尔扶了扶眼镜，仔细核对完拓印上的刻痕与日期后，将一枚黄铜档案签押推过圆台：「你做得对。旧档案室的查阅权限我批给你了，至于你那位同学……她恐怕不会高兴。」'
+  };
+
   window.HogwartsApp.DATA = {
     ZONES,
     HOUSES,
@@ -554,6 +590,7 @@
     TIEBREAKER_QUESTION,
     POTION_DATA,
     MIST_QUEST_DATA,
+    CHAPTER1_DATA,
     GREENHOUSE_PAGES,
     LIBRARY_LOG,
     FOREST_STORY

@@ -333,6 +333,29 @@
     bench.position.set(0, 0, -0.4);
     scene.add(bench);
 
+    // 第一章线索道具：操作台右前角旧实验单（首次倒错溅上药液或首轮无错试纸后显字）
+    const labSheetGroup = new THREE.Group();
+    const labSheetPaper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.008, 0.21),
+      new THREE.MeshStandardMaterial({ color: 0xeadcc0, roughness: 0.88 })
+    );
+    labSheetGroup.add(labSheetPaper);
+    const labSplashMat = new THREE.MeshStandardMaterial({
+      color: 0x3b6fa8,
+      emissive: 0x2a568a,
+      emissiveIntensity: 0.35,
+      roughness: 0.55,
+      transparent: true,
+      opacity: 0.0
+    });
+    const labSplash = new THREE.Mesh(new THREE.CircleGeometry(0.068, 16), labSplashMat);
+    labSplash.rotation.x = -Math.PI / 2;
+    labSplash.position.set(0.02, 0.006, 0.01);
+    labSheetGroup.add(labSplash);
+    labSheetGroup.position.set(0.52, 0.995, -0.16);
+    labSheetGroup.rotation.y = -0.18;
+    scene.add(labSheetGroup);
+
     const cauldron = window.HogwartsApp.Models.createPewterCauldron(THREE, textures);
     cauldron.position.set(0, 0.99, -0.42);
     scene.add(cauldron);
@@ -550,6 +573,9 @@
         cauldron.userData.runeMat.opacity = 0.92;
         if (recipeBoard.userData.updateSteps) recipeBoard.userData.updateSteps(3);
       }
+      if (st && st.chapter1 && st.chapter1.labNoteSeen) {
+        labSplashMat.opacity = 0.72;
+      }
     }
 
     function resetBottlePositions() {
@@ -717,7 +743,7 @@
     function startReaction(){
       const {clip,cb}=queue.shift();
       Object.assign(scareState,{active:true,clip,close:0,dismissed:cameraMode!=='workbench',elapsed:0,impact:null,release:null,
-        voiceEl:null,speechStarted:false,caption:false,onEnd:cb.onSpeechEnd,
+        voiceEl:null,speechStarted:false,caption:false,onEnd:cb.onSpeechEnd,onReactionComplete:cb.onReactionComplete,
         onSpeechStart:cb.onSpeechStart,reducedMotion:cb.reducedMotion||cb.scareEnabled===false,
         shakeScale:cb.shakeIntensity??1,shakeOffsetY:0,initialYaw:headNode.rotation.y});
     }
@@ -815,7 +841,8 @@
       if(out===1){
         r.active=false;
         resetProfessorPose();
-        if(queue.length) startReaction();
+        if (queue.length) startReaction();
+        else r.onReactionComplete?.();
       }
     }
 
@@ -1055,6 +1082,7 @@
       scene: scene,
       bench: bench,
       cauldron: cauldron,
+      markLabNoteSplashed: function () { labSplashMat.opacity = 0.72; },
       walkableMeshes: walkableMeshes,
       player: player,
       jump: function () {

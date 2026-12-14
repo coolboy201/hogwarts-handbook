@@ -408,6 +408,152 @@
     infoDeskDebug.position.set(68.2, 0.70, -16.5);
     colliderDebugGroup.add(infoDeskDebug);
 
+    // ================= 6. 第一章《闭馆前的最后一页》场景布置与 NPC =================
+    const oakDarkMat = new THREE.MeshStandardMaterial({ color: 0x472c1a, roughness: 0.72, metalness: 0.05 });
+    const paperNoteMat = new THREE.MeshStandardMaterial({ color: 0xf3e7cb, roughness: 0.86, emissive: 0x4d3a1a, emissiveIntensity: 0.22 });
+
+    // (a) 阅览室西侧中后段：虚掩漏出暖光的「抄写室」壁龛 + 旧桌 + 摊开的借阅册
+    const scriptoriumGroup = new THREE.Group();
+    scriptoriumGroup.position.set(1.38, 9.20, -14.4);
+    const scrFrame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.75, 1.52), oakDarkMat);
+    scrFrame.position.set(0.05, 1.375, 0);
+    scriptoriumGroup.add(scrFrame);
+    // 半掩门扇，留出一道漏暖光的门缝
+    const scrDoor = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.55, 1.18), new THREE.MeshStandardMaterial({ color: 0x5c3921, roughness: 0.68 }));
+    scrDoor.position.set(0.36, 1.28, -0.32);
+    scrDoor.rotation.y = 0.42;
+    scriptoriumGroup.add(scrDoor);
+    // 门缝里漏出的暖琥珀色光幕与地面光带
+    const scrLightSpill = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.45, 1.85),
+      new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    );
+    scrLightSpill.rotation.x = -Math.PI / 2;
+    scrLightSpill.position.set(0.95, 0.025, 0.12);
+    scriptoriumGroup.add(scrLightSpill);
+    const scrAmberLight = new THREE.PointLight(0xffb454, 15, 8.5, 1.7);
+    scrAmberLight.position.set(0.55, 2.15, 0.15);
+    scriptoriumGroup.add(scrAmberLight);
+    // 门口旧抄写桌与摊开的借阅册
+    const scrDesk = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 1.05), oakDarkMat);
+    scrDesk.position.set(0.56, 0.39, 0.36);
+    scriptoriumGroup.add(scrDesk);
+    const scrRegister = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.50), paperNoteMat);
+    scrRegister.position.set(0.58, 0.80, 0.36);
+    scrRegister.rotation.y = 0.14;
+    scriptoriumGroup.add(scrRegister);
+    const scrLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.10, 0.18, 10), new THREE.MeshBasicMaterial({ color: 0xffe09a }));
+    scrLamp.position.set(0.42, 0.88, 0.68);
+    scriptoriumGroup.add(scrLamp);
+    scene.add(scriptoriumGroup);
+
+    // (b) 阅览室长桌远端：艾琳留下的座位便条 + 3D 艾琳 NPC（可与玩家并肩走一段）
+    const savedSeatNote = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.18), paperNoteMat);
+    savedSeatNote.position.set(10.82, 9.985, -26.4);
+    savedSeatNote.rotation.y = -0.22;
+    scene.add(savedSeatNote);
+
+    const aileenState = {
+      mesh: null,
+      pos: new THREE.Vector3(9.48, 9.20, -25.4),
+      yaw: 0.0,
+      walking: false,
+      walkProgress: 0,
+      startZ: -25.4,
+      endZ: -17.4
+    };
+    if (window.HogwartsApp.Models && window.HogwartsApp.Models.createAileenNPC) {
+      aileenState.mesh = window.HogwartsApp.Models.createAileenNPC(THREE);
+      aileenState.mesh.position.copy(aileenState.pos);
+      scene.add(aileenState.mesh);
+    }
+
+    // (c) 阅览室北端观景位：自然拉出的一把橡木扶手椅（正对高大铅条花窗与穹顶中轴，无需交互）
+    const scenicChair = new THREE.Group();
+    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.07, 0.50), oakDarkMat);
+    chairSeat.position.y = 0.46;
+    scenicChair.add(chairSeat);
+    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.58, 0.07), oakDarkMat);
+    chairBack.position.set(0, 0.78, 0.22);
+    scenicChair.add(chairBack);
+    [[-0.22, -0.21], [0.22, -0.21], [-0.22, 0.21], [0.22, 0.21]].forEach(function (c) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.06), oakDarkMat);
+      leg.position.set(c[0], 0.23, c[1]);
+      scenicChair.add(leg);
+    });
+    scenicChair.position.set(9.07, 9.20, -33.6);
+    scenicChair.rotation.y = 0.24;
+    scene.add(scenicChair);
+
+    // (d) 阅览室长桌尽头靠窗书架上的「缺了一页的旧书」
+    const missingBookGroup = new THREE.Group();
+    const missingBookMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.36, 0.075),
+      new THREE.MeshStandardMaterial({ color: 0x6b2820, roughness: 0.58, emissive: 0x3b1a10, emissiveIntensity: 0.32 })
+    );
+    missingBookGroup.add(missingBookMesh);
+    const bookRibbon = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, 0.14, 0.015),
+      new THREE.MeshBasicMaterial({ color: 0xe8c474 })
+    );
+    bookRibbon.position.set(0.14, -0.20, 0);
+    missingBookGroup.add(bookRibbon);
+    missingBookGroup.position.set(1.94, 10.38, -31.2);
+    missingBookGroup.rotation.y = 0.16;
+    scene.add(missingBookGroup);
+
+    // (e) Allen North 一层公共大厅：旧目录柜（柜顶新擦过的灰痕 + 微微拉开的抽屉与露出的纸条）
+    const catalogCabinet = new THREE.Group();
+    catalogCabinet.position.set(58.45, 0.12, -11.5);
+    const cabBody = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.38, 1.36), oakDarkMat);
+    cabBody.position.y = 0.69;
+    catalogCabinet.add(cabBody);
+    // 柜顶刚擦过的一道清晰灰痕
+    const dustBase = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 1.32),
+      new THREE.MeshStandardMaterial({ color: 0x6f685f, roughness: 0.94, transparent: true, opacity: 0.55 })
+    );
+    dustBase.rotation.x = -Math.PI / 2;
+    dustBase.position.set(0, 1.384, 0);
+    catalogCabinet.add(dustBase);
+    const wipedStreak = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.26, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x3f2414, roughness: 0.48 })
+    );
+    wipedStreak.rotation.x = -Math.PI / 2;
+    wipedStreak.position.set(0.06, 1.387, -0.10);
+    wipedStreak.rotation.z = 0.18;
+    catalogCabinet.add(wipedStreak);
+    // 多格小抽屉与黄铜拉手（其中一格微微拉开并露出艾琳留下的便条）
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 3; c++) {
+        const isOpenDrawer = (r === 2 && c === 1);
+        const pullX = isOpenDrawer ? 0.22 : 0.0;
+        const dr = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.36), new THREE.MeshStandardMaterial({ color: 0x5c3820, roughness: 0.70 }));
+        dr.position.set(0.36 + pullX, 0.34 + r * 0.28, -0.42 + c * 0.42);
+        catalogCabinet.add(dr);
+        const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.10), brassMat);
+        pull.position.set(0.43 + pullX, 0.34 + r * 0.28, -0.42 + c * 0.42);
+        catalogCabinet.add(pull);
+        if (isOpenDrawer) {
+          const noteSlip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.01, 0.22), paperNoteMat);
+          noteSlip.position.set(0.39 + pullX, 0.46 + r * 0.28, -0.42 + c * 0.42);
+          noteSlip.rotation.y = 0.18;
+          catalogCabinet.add(noteSlip);
+        }
+      }
+    }
+    scene.add(catalogCabinet);
+
+    // (f) Allen North 一层圆形咨询台：图书管理员维尔（Will）NPC
+    let willMesh = null;
+    if (window.HogwartsApp.Models && window.HogwartsApp.Models.createWillNPC) {
+      willMesh = window.HogwartsApp.Models.createWillNPC(THREE);
+      willMesh.position.set(65.08, 0.12, -16.1);
+      willMesh.rotation.y = -Math.PI * 0.62;
+      scene.add(willMesh);
+    }
+
     // 简化不可见步行面用于桌面/触屏点击地面移动的射线检测
     const walkableMeshes = [];
     const clickFloorMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -643,6 +789,42 @@
         action: 'read_library_log'
       },
       {
+        id: 'rr_scriptorium_register',
+        pos: new THREE.Vector3(2.65, 9.20, -14.2),
+        radius: 2.6,
+        minY: 7.8,
+        maxY: 11.2,
+        label: '推开抄写室门缝 · 查看旧桌上的借阅册（E）',
+        action: 'read_loan_register'
+      },
+      {
+        id: 'rr_aileen_seat',
+        pos: new THREE.Vector3(9.95, 9.20, -26.4),
+        radius: 2.2,
+        minY: 7.8,
+        maxY: 11.2,
+        label: '查看艾琳留在座位上的便条（E）',
+        action: 'read_saved_seat'
+      },
+      {
+        id: 'rr_talk_aileen',
+        pos: aileenState.pos,
+        radius: 2.6,
+        minY: 7.8,
+        maxY: 11.2,
+        label: '与同学艾琳交谈（E）',
+        action: 'talk_aileen_library'
+      },
+      {
+        id: 'rr_missing_book',
+        pos: new THREE.Vector3(2.55, 9.20, -31.2),
+        radius: 2.5,
+        minY: 7.8,
+        maxY: 11.2,
+        label: '取下靠窗书架上少了一页的旧书（E）',
+        action: 'inspect_missing_book'
+      },
+      {
         id: 'bhutan_book_case',
         pos: new THREE.Vector3(21.5, 9.20, 0.0),
         radius: 2.7,
@@ -659,12 +841,22 @@
         action: 'cross_to_suzzallo'
       },
       {
-        id: 'allen_info_desk',
-        pos: new THREE.Vector3(65.5, 0.12, -16.5),
+        id: 'allen_catalog_cabinet',
+        pos: new THREE.Vector3(59.45, 0.12, -11.5),
+        radius: 2.5,
+        minY: -0.6,
+        maxY: 2.4,
+        label: '查看 Allen 旧目录柜半拉开的抽屉（E）',
+        action: 'inspect_catalog_cabinet'
+      },
+      {
+        id: 'allen_talk_will',
+        pos: new THREE.Vector3(64.22, 0.12, -16.1),
         radius: 3.1,
-        yTol: 1.8,
-        label: '查看 Allen 大厅导览台与「渡鸦群」艺术说明（E）',
-        action: 'inspect_allen_desk'
+        minY: -0.6,
+        maxY: 2.4,
+        label: '在圆形咨询台与图书管理员维尔交谈（E）',
+        action: 'talk_will_allen'
       },
       {
         id: 'allen_exit_to_castle',
@@ -732,12 +924,18 @@
       return null;
     }
 
-    // 4 个开发模式检视机位（对应正立面、阅览室长轴、桌边 1.65m 近景与 Allen 大厅）
+    function startAileenWalk() {
+      if (aileenState.walkProgress < 1) aileenState.walking = true;
+    }
+
+    // 开发模式检视机位（对应正立面、阅览室长轴、桌边 1.65m 近景与 Allen 大厅）
     let activeCameraPreset = null;
     const CAMERA_PRESETS = {
       facade:       { pos: new THREE.Vector3(-42.0, 2.2, 1.5),   look: new THREE.Vector3(0.0, 12.5, 0.0) },
       reading_room: { pos: new THREE.Vector3(9.07, 11.35, 34.0), look: new THREE.Vector3(9.07, 15.8, -32.0) },
       reading_desk: { pos: new THREE.Vector3(7.8, 10.85, 6.2),   look: new THREE.Vector3(12.2, 10.4, 1.5) },
+      door_1f_inside: { pos: new THREE.Vector3(21.4, 3.3, 0.15), look: new THREE.Vector3(17.9, 3.25, 0) },
+      door_3f_rr: { pos: new THREE.Vector3(19.7, 10.85, 0.2), look: new THREE.Vector3(17.15, 10.85, 0) },
       allen_lobby:  { pos: new THREE.Vector3(61.8, 1.75, -8.4),  look: new THREE.Vector3(69.5, 3.1, -17.5) }
     };
 
@@ -770,6 +968,7 @@
     }
 
     let stepTimer = 0;
+    let rustleCooldown = 0;
 
     function update(dt, elapsed, camera, keys, reducedMotion, joyVec) {
       sceneTime += dt;
@@ -784,6 +983,43 @@
       if (!reducedMotion) {
         logHalo.rotation.z = elapsed * 0.7;
         logHalo.material.opacity = 0.55 + Math.sin(elapsed * 2.4) * 0.2;
+      }
+
+      // 靠近抄写室暖光门缝时响起极轻的翻纸声
+      if (rustleCooldown > 0) rustleCooldown = Math.max(0, rustleCooldown - dt);
+      if (player.pos.y >= 7.8 && rustleCooldown === 0) {
+        const distScr = Math.hypot(player.pos.x - 2.65, player.pos.z - (-14.2));
+        if (distScr < 5.2) {
+          rustleCooldown = 9.5;
+          if (window.HogwartsApp.Sound && window.HogwartsApp.Sound.playPaperRustle) {
+            window.HogwartsApp.Sound.playPaperRustle();
+          }
+        }
+      }
+
+      // 艾琳 NPC 伴行与视线动画
+      if (aileenState.mesh) {
+        let isMoving = false;
+        if (aileenState.walking && aileenState.walkProgress < 1) {
+          aileenState.walkProgress = Math.min(1, aileenState.walkProgress + dt * 0.16);
+          aileenState.pos.z = aileenState.startZ + (aileenState.endZ - aileenState.startZ) * aileenState.walkProgress;
+          aileenState.mesh.position.copy(aileenState.pos);
+          aileenState.mesh.rotation.y = 0; // 朝 +Z 方向沿中轴前行
+          isMoving = true;
+          if (aileenState.walkProgress >= 1) aileenState.walking = false;
+        } else {
+          const toPlayerYaw = Math.atan2(player.pos.x - aileenState.pos.x, player.pos.z - aileenState.pos.z);
+          aileenState.mesh.rotation.y += (toPlayerYaw - aileenState.mesh.rotation.y) * Math.min(1, dt * 3.5);
+        }
+        if (aileenState.mesh.userData && aileenState.mesh.userData.animate) {
+          aileenState.mesh.userData.animate(elapsed, isMoving, 0);
+        }
+      }
+
+      // 维尔 NPC 咨询台呼吸与视线微转
+      if (willMesh && willMesh.userData && willMesh.userData.animate) {
+        const rel = Math.atan2(player.pos.x - 65.08, player.pos.z - (-16.1)) - willMesh.rotation.y;
+        willMesh.userData.animate(elapsed, Math.sin(rel) * 0.45);
       }
 
       // 接近 Allen 南门时自动推开玻璃门，步行无缝进出
@@ -890,6 +1126,7 @@
       for (let i = 0; i < interactables.length; i++) {
         const item = interactables[i];
         if (item.zone && item.zone !== zInfo.key) continue;
+        if (player.pos.y < (item.minY ?? -Infinity) || player.pos.y > (item.maxY ?? Infinity)) continue;
         if (Math.abs(player.pos.y - item.pos.y) > (item.yTol || 2.0)) continue;
         const d = Math.hypot(player.pos.x - item.pos.x, player.pos.z - item.pos.z);
         if (d <= item.radius && d < minDist) {
@@ -914,6 +1151,7 @@
       canStandAt: canStandAt,
       resetEntryPosition: resetEntryPosition,
       performTransition: performTransition,
+      startAileenWalk: startAileenWalk,
       setMoveTarget: function (point) {
         if (!point) return;
         if (!canStandAt(point.x, point.z, player.pos.y)) return;
