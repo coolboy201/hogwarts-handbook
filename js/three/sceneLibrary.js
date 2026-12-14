@@ -118,6 +118,43 @@
     });
   }
 
+  function openSuzzalloArchitecture(THREE, scene, modelRoot) {
+    // The exported GLB has solid boxes where the doorway and stairwell should be.
+    function replaceBox(meshName, firstTriangle, sections) {
+      const group = modelRoot.getObjectByName(meshName);
+      const mesh = group && group.children[0];
+      if (!mesh || !mesh.isMesh || !mesh.geometry.index) return;
+      const geometry = mesh.geometry.clone();
+      const indices = Array.from(geometry.index.array);
+      indices.splice(firstTriangle * 3, 12 * 3);
+      geometry.setIndex(indices);
+      mesh.geometry = geometry;
+
+      sections.forEach(function (section) {
+        const [x0, x1, y0, y1, z0, z1] = section;
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
+          mesh.material
+        );
+        box.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        box.receiveShadow = true;
+        scene.add(box);
+      });
+    }
+
+    replaceBox('Suzzallo_MainWing_Shell_Stone_Mesh', 24, [
+      [17.05, 18.15, 0, 25.4, -39.6, -1.58],
+      [17.05, 18.15, 0, 25.4, 1.58, 39.6],
+      [17.05, 18.15, 0, 9.04, -1.58, 1.58],
+      [17.05, 18.15, 12.32, 25.4, -1.58, 1.58]
+    ]);
+    replaceBox('Conn_GrandStairHall_Shell_Mesh', 12, [
+      [18.1, 20.0, 8.8, 9.2, -11, 11],
+      [20.0, 22.8, 8.8, 9.2, -3.5, 3.5],
+      [16.95, 18.1, 9.04, 9.2, -1.58, 1.58]
+    ]);
+  }
+
   function createLibrarySceneFromGLB(THREE, glbResult, textures, options) {
     const isMobile = Boolean(options && options.isMobile);
     const quality = (options && options.quality) || (isMobile ? 'low' : 'high');
@@ -170,6 +207,7 @@
     modelRoot.name = 'UW_Suzzallo_Allen_Root';
     enhanceUWMaterials(THREE, modelRoot);
     scene.add(modelRoot);
+    openSuzzalloArchitecture(THREE, scene, modelRoot);
 
     // 收集可交互门节点用于开门平滑摆动动画
     const interactiveDoors = {};
@@ -319,7 +357,7 @@
     addWalkablePlane(-25, 0.0, 0, 44, 74);       // Red Square
     addWalkablePlane(9.07, 9.20, 0, 15.0, 75.5); // Suzzallo Reading Room
     addWalkablePlane(25.8, 1.60, 0, 14.5, 20.8); // Grand Stair Hall F1
-    addWalkablePlane(22.6, 9.20, 0, 8.2, 20.8);  // Grand Stair Hall F3
+    addWalkablePlane(19.05, 9.20, 0, 1.9, 20.8);  // Grand Stair Hall F3
     addWalkablePlane(76.0, 0.0, 0, 50.0, 12.6);  // Allen Covered Arcade
     addWalkablePlane(67.0, 0.12, -15.5, 19.2, 17.4); // Allen North Lobby
 
@@ -332,6 +370,10 @@
       moveTarget: null,
       eyeHeight: 1.65
     };
+
+    function onThirdFloorLanding(x, z) {
+      return x <= 20.04 || (x <= 22.62 && Math.abs(z) <= 3.32);
+    }
 
     function getFloorY(x, z, curY) {
       const refY = typeof curY === 'number' ? curY : player.pos.y;
@@ -353,7 +395,7 @@
           return 5.40 + u * 3.80;
         }
         // 三楼宏伟楼梯厅前廊（x: 18.2..26.8, y = 9.20）
-        if (refY >= 7.5 && x <= 26.9) {
+        if (refY >= 7.5 && onThirdFloorLanding(x, z)) {
           return 9.20;
         }
         // 下跑中央大楼梯（z: -2.2..2.2, x: 20.0 -> 27.6 爬升 1.60 -> 5.40）
@@ -401,7 +443,7 @@
       if (x >= 18.45 && x <= 33.15 && z >= -10.45 && z <= 10.45) {
         // 处于三楼高度时：仅允许站在三楼楼板（x <= 26.6）或南北上跑楼梯口，防止从挑空边缘坠落
         if (refY >= 7.6) {
-          const onUpperFloor = x <= 26.65;
+          const onUpperFloor = onThirdFloorLanding(x, z);
           const onUpperStair = x <= 27.7 && Math.abs(z) >= 3.85 && Math.abs(z) <= 6.55;
           if (!onUpperFloor && !onUpperStair) return false;
           // 避开不丹巨书展柜
@@ -409,8 +451,6 @@
             const b = stairHallBoxes[i];
             if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return false;
           }
-          // 避开中间挑空楼梯井（x > 22.8 && |z| < 3.5 在三楼无楼板）
-          if (x > 22.8 && Math.abs(z) < 3.6) return false;
           return true;
         }
         // 处于楼梯中段或中平台（3.3 .. 7.6）：严格约束在踏步与中平台栏杆范围内
@@ -597,7 +637,7 @@
       }
       if (action === 'enter_reading_room') {
         swingDoorPair('RR_East_Entry_Door', true);
-        teleportTo(10.0, 9.20, 0.0, 0.0, 0.06);
+        teleportTo(15.85, 9.20, 0.0, Math.PI / 2, 0.02);
         return { label: 'Suzzallo 三楼阅览室' };
       }
       if (action === 'exit_reading_room') {
