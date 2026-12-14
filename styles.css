@@ -2715,3 +2715,17 @@ body.has-webgl .landing-backdrop {
   .potions-hud-bottom .potions-3d-ingredients {gap:5px;margin-bottom:6px}
   .potions-hud-bottom .potions-3d-status {margin-bottom:6px}
 }
+
+/* Keep the eyes and lips clear during the reprimand. */
+.professor-close .potions-recipe-panel:not(.is-open) {visibility:hidden}
+.professor-close .potions-hud-bottom .ingredient-sub,
+.professor-close .potions-hud-bottom .potions-3d-status {display:none}
+.professor-close .potions-hud-bottom {padding:5px 10px}
+.professor-close .potions-hud-bottom .ingredient-btn {padding:5px;min-height:34px}
+.professor-close.hud-3d:has(#potions-3d-hud:not([hidden])) .professor-subtitle-bar {
+  top:auto;bottom:calc(128px + env(safe-area-inset-bottom,0px));padding:5px 14px;
+}
+.professor-close .subtitle-speaker {display:none}
+@media(max-width:820px){
+  .professor-close.hud-3d:has(#potions-3d-hud:not([hidden])) .professor-subtitle-bar {bottom:calc(210px + env(safe-area-inset-bottom,0px))}
+}

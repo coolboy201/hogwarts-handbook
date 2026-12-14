@@ -643,7 +643,7 @@
 
     function startReaction(){
       const {clip,cb}=queue.shift();
-      Object.assign(scareState,{active:true,clip,elapsed:0,impact:null,release:null,
+      Object.assign(scareState,{active:true,clip,close:0,dismissed:cameraMode!=='workbench',elapsed:0,impact:null,release:null,
         voiceEl:null,speechStarted:false,caption:false,onEnd:cb.onSpeechEnd,
         onSpeechStart:cb.onSpeechStart,reducedMotion:cb.reducedMotion||cb.scareEnabled===false,
         shakeScale:cb.shakeIntensity??1,shakeOffsetY:0,initialYaw:headNode.rotation.y});
@@ -668,6 +668,27 @@
       const bend=Math.acos(THREE.MathUtils.clamp((down*down+dz*dz-.32**2-.29**2)/(.64*.29),-1,1));
       const shoulder=-lean-Math.atan2(dz,down)+Math.atan2(.29*Math.sin(bend),.32+.29*Math.cos(bend));
       setRightArm(shoulder*weight,0,-bend*weight,(bend-shoulder-lean)*weight);
+    }
+
+    // Use a separate rendering camera. Navigation always owns the gameplay camera.
+    const closeCamera = new THREE.PerspectiveCamera();
+    const faceTarget = new THREE.Vector3(), closePosition = new THREE.Vector3();
+    function closeUp(camera) {
+      const w = scareState.close;
+      if (!w || !scareState.active || cameraMode !== 'workbench') return camera;
+      const portrait = camera.aspect < .85;
+      const distance = Math.max(.39, .25 / camera.aspect);
+      headNode.localToWorld(faceTarget.set(0, portrait ? .096 : .086, .09));
+      headNode.localToWorld(closePosition.set(0, .128, distance));
+      closeCamera.copy(camera);
+      closeCamera.position.copy(closePosition);
+      closeCamera.lookAt(faceTarget);
+      closeCamera.quaternion.slerp(camera.quaternion, 1-w);
+      closeCamera.position.lerp(camera.position, 1-w);
+      closeCamera.fov = THREE.MathUtils.lerp(camera.fov, portrait ? 63 : 62, w);
+      closeCamera.near = .025;
+      closeCamera.updateProjectionMatrix();
+      return closeCamera;
     }
 
     function react(dt,camera){
@@ -697,11 +718,15 @@
       const a=r.release===null?0:t-r.release;
       const out=smooth((a-.72)/.48), hold=1-out;
       const lift=smooth(a/.38), hit=clamp((a-.38)/.14);
-      const lean=(r.reducedMotion ? .035 : .09)*smooth((t-.22)/.45)*hold+.045*hit*hold;
+      // Sudden approach, brief overshoot, then clear the shot before contact.
+      const rush=smooth((t-.13)/.215);
+      r.close=r.reducedMotion || r.dismissed ? 0 : rush*(1-smooth(a/.32));
+      const lunge=r.close*(.13+.095*(1-smooth((t-.345)/.22)));
+      const lean=lunge+(r.reducedMotion ? .035 : .09)*smooth((t-.22)/.45)*hold+.045*hit*hold;
       const yaw=THREE.MathUtils.clamp(Math.atan2(camera.position.x-placement.x,camera.position.z-placement.z),-.85,.85);
       spineNode.position.y=1;
       spineNode.rotation.set(lean,yaw*.23*smooth((t-.24)/.36)*(1-lift),0);
-      headNode.rotation.set(-lean*.8+.11*(1-smooth(t/.32)),THREE.MathUtils.lerp(r.initialYaw,yaw,smooth((t-.12)/.36))-spineNode.rotation.y,0);
+      headNode.rotation.set(-lean*.8-lunge*.2+.11*(1-smooth(t/.32)),THREE.MathUtils.lerp(r.initialYaw,yaw,smooth((t-.12)/.36))-spineNode.rotation.y,0);
       applyFace({...vis,brow:.18+.56*smooth((t-.23)/.32)*hold,gazeX:(yaw-headNode.rotation.y)*.29,
         gazeY:.21*(1-smooth(t/.16))-.035,hairSwayX:.04*hit*hold});
       strike(lean,lift*hold,(r.reducedMotion ? .115 : .29)*(1-hit*hit)+.26*out);
@@ -937,6 +962,7 @@
       return {
         promptItem: promptItem,
         approachLine: approachLine,
+        view: closeUp(camera),
         shake: scareState.shakeOffsetY,
         scareActive: scareState.active,
         scareDebug: {
@@ -982,6 +1008,7 @@
       },
       setCameraMode: function (m) {
         if(m!=="workbench") selectedIngredientId=null;
+        if (m !== "workbench") scareState.dismissed=true;
         cameraMode = m === 'workbench' ? 'workbench' : 'explore';
         player.target = null;
       },

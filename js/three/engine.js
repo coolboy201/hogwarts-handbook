@@ -295,6 +295,7 @@
     },
 
     cancelPotionsScare() {
+      document.getElementById("hud-3d")?.classList.remove("professor-close");
       if (this.scenes.potions && this.scenes.potions.cancelScare) {
         const cancelled = this.scenes.potions.cancelScare();
         if (cancelled && this.callbacks.onScareCancelled) {
@@ -756,9 +757,11 @@
           if (self.callbacks.onPotionsPrompt) {
             self.callbacks.onPotionsPrompt(info.promptItem);
           }
+          const hud = document.getElementById('hud-3d');
+          hud.classList.toggle('professor-close', info.view !== self.camera);
           const y = self.camera.position.y;
           self.camera.position.y += info.shake;
-          try { self.renderer.render(active.scene, self.camera); }
+          try { self.renderer.render(active.scene, info.view); }
           finally { self.camera.position.y = y; self.camera.updateMatrixWorld(); }
         } else if (self.activeSceneName === 'forest') {
           const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion, self.joyVec);
