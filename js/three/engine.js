@@ -146,7 +146,7 @@
       if (this.activeSceneName === 'corridor' || this.activeSceneName === 'forest') return true;
       if (this.activeSceneName === 'potions' && this.scenes.potions) {
         const st = this.scenes.potions.getBrewStatus();
-        return !st.scareActive && this.scenes.potions.getCameraMode() === 'explore';
+        return this.scenes.potions.getCameraMode() === 'explore';
       }
       return false;
     },
@@ -516,6 +516,7 @@
       });
 
       window.addEventListener('blur', function () {
+        self.cancelPotionsScare();
         self.clearMovementAndDrag();
       });
 
@@ -554,7 +555,7 @@
         if (self.activeSceneName === 'potions' && self.scenes.potions) {
           const pot = self.scenes.potions;
           const st = pot.getBrewStatus();
-          if (st.scareActive) return;
+
 
           if (pot.getCameraMode() === 'explore') {
             if (e.code === 'KeyE' && self.potionsPrompt && self.callbacks.onPotionsAction) {
@@ -656,7 +657,7 @@
         if (hits.length > 0) this.scenes.forest.setMoveTarget(hits[0].point);
       } else if (this.activeSceneName === 'potions' && this.scenes.potions) {
         const pot = this.scenes.potions;
-        if (pot.getBrewStatus().scareActive) return;
+
 
         if (pot.getCameraMode() === 'explore') {
           const benchHits = raycaster.intersectObjects([pot.bench, pot.cauldron], true);
@@ -755,8 +756,10 @@
           if (self.callbacks.onPotionsPrompt) {
             self.callbacks.onPotionsPrompt(info.promptItem);
           }
-          const renderCam = info.useScareCamera && info.scareCamera ? info.scareCamera : self.camera;
-          self.renderer.render(active.scene, renderCam);
+          const y = self.camera.position.y;
+          self.camera.position.y += info.shake;
+          try { self.renderer.render(active.scene, self.camera); }
+          finally { self.camera.position.y = y; self.camera.updateMatrixWorld(); }
         } else if (self.activeSceneName === 'forest') {
           const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion, self.joyVec);
           self.forestSubZone = info.zone || 'forest';

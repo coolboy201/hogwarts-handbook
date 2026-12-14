@@ -1006,147 +1006,27 @@
     return { albedo: albedo, rough: rough };
   }
 
-  function makeRadialIrisTexture(THREE) {
-    const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 128;
-    const ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(64, 64, 14, 64, 64, 60);
-    g.addColorStop(0, '#0a0706');
-    g.addColorStop(0.32, '#2d1c14');
-    g.addColorStop(0.75, '#4b3122');
-    g.addColorStop(1, '#1a110c');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = 'rgba(110, 76, 52, 0.35)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18);
-      ctx.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56);
-      ctx.stroke();
-    }
-    const tex = new THREE.CanvasTexture(c);
-    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
-  function buildSculptedHeadGeometry(THREE) {
-    // 提高细分密度（64x48），确保近景正面、45度与侧面脸型轮廓圆润自然
-    const geo = new THREE.SphereGeometry(0.126, 64, 48);
-    const pos = geo.attributes.position;
-    if (pos && pos.array && pos.count) {
-      for (let i = 0; i < pos.count; i++) {
-        let x = pos.array[i * 3];
-        let y = pos.array[i * 3 + 1];
-        let z = pos.array[i * 3 + 2];
-
-        // 成年男性冷峻消瘦的长脸比例
-        x *= 0.83;
-        y *= 1.15;
-        z *= 0.97;
-
-        // 太阳穴微收 + 清晰下颌转折与下巴尖
-        if (y > 0.01 && y < 0.075 && Math.abs(x) > 0.078) {
-          x *= 0.955;
-        }
-        if (y < -0.015) {
-          const j = Math.min(1, (-0.015 - y) / 0.135);
-          x *= (1.0 - j * 0.26);
-          if (z > 0.015) z += j * 0.014;
-          // 下颌角立体棱线
-          if (y > -0.078 && y < -0.035 && Math.abs(x) > 0.055 && z > -0.02 && z < 0.05) {
-            x += (x > 0 ? 0.006 : -0.006);
-          }
-        }
-
-        if (z > 0.035) {
-          // 眉骨与眉间隆起
-          const browDist = Math.abs(y - 0.038);
-          if (browDist < 0.023 && Math.abs(x) < 0.074) {
-            z += (1 - browDist / 0.023) * 0.016;
-          }
-          // 深邃眼窝（眼球内嵌，避免外凸）
-          const eyeDistL = Math.hypot(x + 0.038, y - 0.014);
-          const eyeDistR = Math.hypot(x - 0.039, y - 0.015);
-          if (eyeDistL < 0.026) z -= (1 - eyeDistL / 0.026) * 0.020;
-          if (eyeDistR < 0.026) z -= (1 - eyeDistR / 0.026) * 0.020;
-
-          // 颧骨高点与面颊微凹
-          const cheekL = Math.hypot(x + 0.057, y + 0.016);
-          const cheekR = Math.hypot(x - 0.058, y + 0.015);
-          if (cheekL < 0.034) { z += (1 - cheekL / 0.034) * 0.014; x -= (1 - cheekL / 0.034) * 0.008; }
-          if (cheekR < 0.034) { z += (1 - cheekR / 0.034) * 0.014; x += (1 - cheekR / 0.034) * 0.008; }
-          const hollowL = Math.hypot(x + 0.052, y + 0.052);
-          const hollowR = Math.hypot(x - 0.052, y + 0.052);
-          if (hollowL < 0.028) z -= (1 - hollowL / 0.028) * 0.008;
-          if (hollowR < 0.028) z -= (1 - hollowR / 0.028) * 0.008;
-
-          // 雕塑级鼻梁、鼻尖与左右鼻翼（侧面剪影挺拔连贯）
-          if (Math.abs(x) < 0.022 && y < 0.036 && y > -0.036) {
-            const nx = 1 - Math.abs(x) / 0.022;
-            const ny = 1 - Math.abs(y + 0.008) / 0.044;
-            if (ny > 0) z += Math.pow(nx, 1.15) * ny * 0.040;
-          }
-          const alaeL = Math.hypot(x + 0.016, y + 0.026);
-          const alaeR = Math.hypot(x - 0.016, y + 0.026);
-          if (alaeL < 0.013) z += (1 - alaeL / 0.013) * 0.011;
-          if (alaeR < 0.013) z += (1 - alaeR / 0.013) * 0.011;
-
-          // 人中凹槽与唇缘基础轮廓
-          if (Math.abs(x) < 0.011 && y < -0.034 && y > -0.054) {
-            z -= (1 - Math.abs(x) / 0.011) * 0.0045;
-          }
-
-          // 下睑、法令纹和下唇下方的柔和凹陷。
-          const side = Math.abs(x);
-          const underEye = Math.hypot((side - 0.039) / 0.020, (y + 0.004) / 0.012);
-          const fold = Math.hypot((side - (0.020 - (y + 0.027) * 0.37)) / 0.006, (y + 0.046) / 0.026);
-          const chinCrease = Math.hypot(x / 0.027, (y + 0.087) / 0.010);
-          z -= 0.0025 * Math.exp(-underEye * underEye);
-          z -= 0.0032 * Math.exp(-fold * fold);
-          z -= 0.0035 * Math.exp(-chinCrease * chinCrease);
-
-          // 微妙的真实左右面部不对称
-          if (x > 0) y += 0.0016;
-        }
-
-        pos.array[i * 3] = x;
-        pos.array[i * 3 + 1] = y;
-        pos.array[i * 3 + 2] = z;
-      }
-      pos.needsUpdate = true;
-      if (geo.computeVertexNormals) geo.computeVertexNormals();
-    }
-    return geo;
-  }
-
   function createProfessorFallback(THREE) {
     const root = new THREE.Group();
     root.name = 'Professor_Root';
 
     const skinTex = makeProfessorSkinTextures(THREE);
-    const irisTex = makeRadialIrisTexture(THREE);
+
 
     // 即使同为深色长袍，通过明度与粗糙度差分离黑袍、内衬、衣领与背景
-    const robeMat = new THREE.MeshStandardMaterial({ color: 0x1a1f27, roughness: 0.84, metalness: 0.06 });
-    const innerMat = new THREE.MeshStandardMaterial({ color: 0x242a34, roughness: 0.68, metalness: 0.1 });
-    const collarMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.72, metalness: 0.08 });
+    const robeMat = new THREE.MeshLambertMaterial({color:0x101019});
+    const innerMat = new THREE.MeshLambertMaterial({color:0x181822});
+    const collarMat = new THREE.MeshLambertMaterial({color:0x11121a});
     const buttonMat = new THREE.MeshStandardMaterial({ color: 0x8a7d68, roughness: 0.3, metalness: 0.88 });
     const bootMat = new THREE.MeshStandardMaterial({ color: 0x181513, roughness: 0.42, metalness: 0.12 });
     const skinMat = new THREE.MeshStandardMaterial({
       map: skinTex.albedo,
       roughnessMap: skinTex.rough,
-      color: 0xe2cbb7,
+      color: 0x897163,
       roughness: 0.66,
       metalness: 0.02
     });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x17161a, roughness: 0.38, metalness: 0.14 });
-    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xeee9df, roughness: 0.18, metalness: 0.02 });
-    const irisMat = new THREE.MeshStandardMaterial({ map: irisTex, color: 0xffffff, roughness: 0.06, metalness: 0.12 });
-    const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xfff5e4 });
-    const lipMat = new THREE.MeshStandardMaterial({ color: 0x996d64, roughness: 0.48, metalness: 0.02 });
+    const hairMat = new THREE.MeshLambertMaterial({color:0x111017});
     const teethMat = new THREE.MeshStandardMaterial({ color: 0xe2dac8, roughness: 0.3, metalness: 0.03 });
     const cavityMat = new THREE.MeshStandardMaterial({ color: 0x220a0d, roughness: 0.92 });
 
@@ -1200,28 +1080,40 @@
     rightForearm.name = 'RightForearm';
     rightForearm.position.set(0, -0.32, 0);
     rightShoulder.add(rightForearm);
-    const rForearmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.054, 0.28, 12), robeMat);
-    rForearmMesh.position.set(0, -0.14, 0);
+    const rForearmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.044, 0.26, 12), robeMat);
+    rForearmMesh.position.set(0, -0.13, 0);
     rightForearm.add(rForearmMesh);
 
     const rightHand = new THREE.Group();
     rightHand.name = 'RightHand';
-    rightHand.position.set(0, -0.29, 0.01);
+    rightHand.position.set(0, -0.29, 0);
     rightForearm.add(rightHand);
 
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.025, 0.095), skinMat);
-    palm.position.set(0, -0.01, 0.025);
+    // Rounded palm with a flat contact patch. Lowest point is 22.5 mm below wrist.
+    const palmGeo = new THREE.BoxGeometry(.088,.025,.099,10,4,10);
+    const coords=palmGeo.attributes.position;
+    for(let i=0;i<coords.count;i++){
+      const v=new THREE.Vector3().fromBufferAttribute(coords,i);
+      const q=v.clone().clampScalar(-1,1);
+      q.x=THREE.MathUtils.clamp(q.x,-.034,.034);
+      q.y=THREE.MathUtils.clamp(q.y,-.0025,.0025);
+      q.z=THREE.MathUtils.clamp(q.z,-.0395,.0395);
+      v.sub(q).setLength(.01).add(q);
+      coords.setXYZ(i,v.x,v.y,v.z);
+    }
+    palmGeo.computeVertexNormals();
+    const palm=new THREE.Mesh(palmGeo,skinMat);
+    palm.position.set(0,-.01,.025);
     rightHand.add(palm);
-    [-0.032, -0.011, 0.011, 0.032].forEach(function (fx, idx) {
-      const len = idx === 1 || idx === 2 ? 0.074 : 0.064;
-      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.017, len), skinMat);
-      finger.position.set(fx, -0.01, 0.065 + len * 0.5);
+    function digit(x,z,length,radius,yaw){
+      const finger=new THREE.Mesh(new THREE.CapsuleGeometry(radius,length-2*radius,4,10),skinMat);
+      finger.rotation.order='YXZ';
+      finger.rotation.set(Math.PI/2,yaw,0);
+      finger.position.set(x,radius-.0225,z);
       rightHand.add(finger);
-    });
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.017, 0.052), skinMat);
-    thumb.position.set(-0.052, -0.01, 0.045);
-    thumb.rotation.y = 0.45;
-    rightHand.add(thumb);
+    }
+    [.079,.085,.08,.066].forEach((len,i)=>digit((i-1.5)*.021,.056+len/2,len,.0099-i*.00035,(i-1.5)*.044));
+    digit(-.048,.039,.071,.012,-.59);
 
     // 独立高领（安全低于下颌高度，前倾/低头时不穿插下巴）+ 衣领/肩线/袖口褶皱棱线 + 竖排 8 枚细密纽扣
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.134, 0.135, 22, 1, true, Math.PI * 0.32, Math.PI * 1.36), collarMat);
@@ -1234,20 +1126,26 @@
     collarRim.position.set(0, 0.542, -0.024);
     spine.add(collarRim);
 
-    // 肩部与胸襟长袍垂坠褶皱，让近景肩颈与黑背景有清晰轮廓
-    [-0.19, -0.09, 0.09, 0.19].forEach(function (fx) {
-      const fold = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.44, 8), innerMat);
-      fold.position.set(fx, 0.22, 0.19 - Math.abs(fx) * 0.18);
-      fold.rotation.z = fx * 0.16;
-      spine.add(fold);
-    });
+    // Pleated mantle across the sloping shoulder line, open at the button placket.
+    const mantleGeo=new THREE.PlaneGeometry(1,1,84,14);
+    const cloth=mantleGeo.attributes.position;
+    for(let i=0;i<cloth.count;i++){
+      const u=cloth.getX(i)+.5, v=.5-cloth.getY(i);
+      const theta=(.09+.43*v)+(2*Math.PI-.18-.86*v)*u;
+      const fall=Math.min(1,v*4);
+      const r=.116+.173*Math.sin(fall*Math.PI/2)+v*.057+.011*Math.sin(u*34*Math.PI)*fall;
+      cloth.setXYZ(i,r*Math.sin(theta)*1.1,.535-.62*v-.025*Math.sin(theta)**2,r*Math.cos(theta)*.82);
+    }
+    mantleGeo.computeVertexNormals();
+    robeMat.side=THREE.DoubleSide;
+    spine.add(new THREE.Mesh(mantleGeo,robeMat));
     const leftCuff = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.012, 8, 16), innerMat);
     leftCuff.rotation.x = Math.PI / 2;
     leftCuff.position.set(-0.29, -0.17, 0.02);
     spine.add(leftCuff);
     const rightCuff = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.011, 8, 16), innerMat);
     rightCuff.rotation.x = Math.PI / 2;
-    rightCuff.position.set(0, -0.27, 0);
+    rightCuff.position.set(0, -0.24, 0);
     rightForearm.add(rightCuff);
 
     for (let i = 0; i < 8; i++) {
@@ -1266,197 +1164,10 @@
     head.add(neck);
 
     // 连续雕塑头部网格 + 鼻孔暗部 + 雕塑双耳（耳廓与耳垂）
-    const cranium = new THREE.Mesh(buildSculptedHeadGeometry(THREE), skinMat);
-    cranium.position.set(0, 0.115, 0.006);
-    cranium.castShadow = true;
-    head.add(cranium);
-
-    const nostrilMat = new THREE.MeshStandardMaterial({ color: 0x5c3e36, roughness: 0.9 });
-    [-0.0095, 0.0095].forEach(function (nx) {
-      const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 8, 6), nostrilMat);
-      nostril.scale.set(1.2, 0.55, 0.8);
-      nostril.position.set(nx, 0.082, 0.132);
-      head.add(nostril);
-    });
-
-    [-0.105, 0.105].forEach(function (ex) {
-      const side = ex > 0 ? 1 : -1;
-      const earGroup = new THREE.Group();
-      earGroup.position.set(ex, 0.112, -0.014);
-      const helix = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0055, 8, 16, Math.PI * 1.45), skinMat);
-      helix.rotation.y = side * (Math.PI / 2 - 0.18);
-      helix.rotation.z = side * 0.25;
-      earGroup.add(helix);
-      const earBase = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skinMat);
-      earBase.scale.set(0.36, 1.15, 0.68);
-      earGroup.add(earBase);
-      head.add(earGroup);
-    });
-
-    // 独立真实眼球（放射状虹膜 + 湿润角膜反光 + 贴合弧形上下眼睑 + 自然眉弓）
-    const eyes = [];
-    const upperLids = [];
-    const brows = [];
-    [-0.039, 0.040].forEach(function (ex, idx) {
-      const eyeSocket = new THREE.Group();
-      eyeSocket.position.set(ex, 0.129, 0.106);
-      head.add(eyeSocket);
-
-      const eyeball = new THREE.Group();
-      eyeSocket.add(eyeball);
-
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.018, 16, 12), scleraMat);
-      sclera.scale.set(1.06, 0.80, 0.88);
-      eyeball.add(sclera);
-
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0112, 14, 12), irisMat);
-      iris.position.set(0, 0, 0.0118);
-      eyeball.add(iris);
-
-      const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0028, 6, 6), catchlightMat);
-      catchlight.position.set(0.0036, 0.0036, 0.0218);
-      eyeball.add(catchlight);
-      const catchlightSub = new THREE.Mesh(new THREE.SphereGeometry(0.0014, 6, 6), catchlightMat);
-      catchlightSub.position.set(-0.0032, -0.0024, 0.0214);
-      eyeball.add(catchlightSub);
-      eyes.push(eyeball);
-
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0198, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.54), skinMat);
-      lid.scale.set(1.12, 0.86, 0.94);
-      lid.rotation.x = -0.35;
-      eyeSocket.add(lid);
-      upperLids.push(lid);
-
-      // 弧形下眼睑（紧贴眼球下缘，避免平直方块感）
-      const lowerLid = new THREE.Mesh(new THREE.SphereGeometry(0.0196, 14, 8, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.32), skinMat);
-      lowerLid.scale.set(1.10, 0.82, 0.94);
-      lowerLid.rotation.x = 0.18;
-      eyeSocket.add(lowerLid);
-
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.047, 0.0095, 0.015), hairMat);
-      const baseY = 0.154 + (idx === 0 ? -0.0022 : 0.0012);
-      const baseRotZ = idx === 0 ? -0.17 : 0.14;
-      brow.position.set(ex, baseY, 0.118);
-      brow.rotation.z = baseRotZ;
-      brow.userData = { baseY: baseY, baseRotZ: baseRotZ, side: idx === 0 ? -1 : 1 };
-      head.add(brow);
-      brows.push(brow);
-    });
-
-    // 内凹口腔、内收上牙列、唇峰弧形上下唇与可动下颌/下牙列（闭口与侧面视角均不穿出嘴唇）
-    const oralCavity = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 10), cavityMat);
-    oralCavity.scale.set(0.96, 0.68, 0.92);
-    oralCavity.position.set(0, 0.048, 0.084);
-    head.add(oralCavity);
-
-    const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.009, 0.012), teethMat);
-    upperTeeth.position.set(0, 0.055, 0.104);
-    head.add(upperTeeth);
-
-    const upperLip = new THREE.Mesh(new THREE.SphereGeometry(0.027, 16, 10), lipMat);
-    upperLip.scale.set(1.02, 0.22, 0.42);
-    upperLip.position.set(0, 0.057, 0.119);
-    head.add(upperLip);
-
-    const jawPivot = new THREE.Group();
-    jawPivot.name = 'Jaw';
-    jawPivot.position.set(0, 0.056, 0.048);
-    head.add(jawPivot);
-
-    const chin = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), skinMat);
-    chin.scale.set(1.02, 0.68, 0.92);
-    chin.position.set(0, -0.036, 0.028);
-    jawPivot.add(chin);
-
-    const lowerTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.0085, 0.012), teethMat);
-    lowerTeeth.position.set(0, -0.012, 0.054);
-    jawPivot.add(lowerTeeth);
-
-    const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 10), lipMat);
-    lowerLip.scale.set(0.96, 0.24, 0.44);
-    lowerLip.position.set(0, -0.010, 0.070);
-    jawPivot.add(lowerLip);
-
-    const mouthCorners = [-0.027, 0.028].map(function (mx) {
-      const c = new THREE.Mesh(new THREE.SphereGeometry(0.0056, 8, 6), lipMat);
-      c.position.set(mx, 0.052, 0.116);
-      c.userData = { baseX: mx };
-      head.add(c);
-      return c;
-    });
-
-    // 分束乌黑及肩长发（自然中分发际线 + 22 条层次渐细发束 + 外层碎发轮廓，安全避开面部、耳朵与高领）
-    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.133, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-    hairTop.scale.set(0.90, 1.07, 0.99);
-    hairTop.position.set(0, 0.136, -0.008);
-    head.add(hairTop);
-
-    [-1, 1].forEach(function (side) {
-      const templeWisp = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.006, 0.15, 7), hairMat);
-      templeWisp.position.set(side * 0.098, 0.148, 0.055);
-      templeWisp.rotation.z = side * 0.22;
-      templeWisp.rotation.x = 0.12;
-      head.add(templeWisp);
-    });
-
-    const hairSwayGroup = new THREE.Group();
-    hairSwayGroup.position.set(0, 0.145, -0.012);
-    head.add(hairSwayGroup);
-
-    for (let i = 0; i < 22; i++) {
-      const t = i / 21;
-      const angle = t * Math.PI * 1.40 + Math.PI * 0.30;
-      const outerLayer = i % 2 === 0;
-      const r = outerLayer ? 0.126 : 0.116;
-      const len = outerLayer ? (0.24 + (i % 3) * 0.024) : (0.22 + (i % 3) * 0.022);
-      const strand = new THREE.Mesh(new THREE.CylinderGeometry(outerLayer ? 0.017 : 0.019, 0.009, len, 7), hairMat);
-      strand.position.set(Math.cos(angle) * r, -len * 0.46, -Math.sin(angle) * r * 0.98 - 0.006);
-      strand.rotation.z = Math.cos(angle) * 0.12;
-      strand.rotation.x = -0.06;
-      hairSwayGroup.add(strand);
-    }
-
-    function applyFace(p) {
-      const jaw = Math.max(0, Math.min(1, p.jaw || 0));
-      const spread = Math.max(0, Math.min(1, p.lipSpread || 0));
-      const pucker = Math.max(0, Math.min(1, p.lipPucker || 0));
-      const press = Math.max(0, Math.min(1, p.lipPress || 0));
-      const browAmt = Math.max(0, Math.min(1, p.brow || 0));
-      const blink = Math.max(0, Math.min(1, p.blink || 0));
-      const gazeX = p.gazeX || 0;
-      const gazeY = p.gazeY || 0;
-
-      jawPivot.rotation.x = jaw * 0.34 * (1 - press * 0.9);
-      const widthScale = 1 + spread * 0.22 - pucker * 0.26;
-      const zPush = pucker * 0.011;
-      upperLip.scale.set(1.02 * widthScale, 0.22 * (1 - press * 0.28), 0.42 * (1 + pucker * 0.25));
-      upperLip.position.set(0, 0.057 - press * 0.0035, 0.119 + zPush);
-      lowerLip.scale.set(0.96 * widthScale, 0.24 * (1 - press * 0.28), 0.44 * (1 + pucker * 0.25));
-      lowerLip.position.set(0, -0.010 + press * 0.004, 0.070 + zPush);
-
-      mouthCorners.forEach(function (mc) {
-        mc.position.x = mc.userData.baseX * widthScale;
-        mc.position.z = 0.117 + zPush * 0.5;
-      });
-
-      brows.forEach(function (b) {
-        b.position.y = b.userData.baseY - browAmt * 0.0085;
-        b.rotation.z = b.userData.baseRotZ + b.userData.side * browAmt * 0.14;
-      });
-
-      upperLids.forEach(function (lid) {
-        lid.rotation.x = -0.35 + blink * 0.95 + browAmt * 0.16;
-      });
-      eyes.forEach(function (eye) {
-        eye.rotation.y = Math.max(-0.32, Math.min(0.32, gazeX));
-        eye.rotation.x = Math.max(-0.22, Math.min(0.24, gazeY));
-      });
-
-      if (typeof p.hairSwayX === 'number' || typeof p.hairSwayZ === 'number') {
-        hairSwayGroup.rotation.x = Math.max(-0.22, Math.min(0.28, p.hairSwayX || 0));
-        hairSwayGroup.rotation.z = Math.max(-0.18, Math.min(0.18, p.hairSwayZ || 0));
-      }
-    }
+    const stock = new THREE.Mesh(new THREE.CylinderGeometry(.089,.117,.107,32),innerMat);
+    stock.position.set(0,.539,.003);
+    spine.add(stock);
+    const {applyFace,jawPivot,hairSwayGroup} = window.HogwartsApp.buildPortrait(THREE,head,hairMat,cavityMat,teethMat);
 
     function setRightArm(shoulderX, shoulderZ, elbowX, wristX) {
       rightShoulder.rotation.set(shoulderX || 0, 0, shoulderZ || 0);

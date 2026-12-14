@@ -9,43 +9,29 @@
     title: '地下教室主讲',
     modelUrl: './assets/models/professor.glb',
     placement: {
-      x: -2.28,
+      x: -0.86,
       y: 0,
-      z: -2.08,
-      rotationY: 0.48
+      z: -1.44,
+      rotationY: 0
     },
     approachDistance: 4.5,
     benchTopY: 0.99,
-    sequence: {
-      glanceEnd: 0.32,
-      starePauseEnd: 0.44,
-      palmContactTime: 0.62,
-      shakeDuration: 0.17,
-      speechStart: 0.86,
-      speechDuration: 2.95,
-      withdrawStart: 3.81,
-      totalDuration: 4.35
-    },
-    scareCameraOffset: {
-      forward: 0.98,
-      height: 1.59,
-      lookHeight: 1.55,
-      desktopFov: 38,
-      portraitFov: 48
+    speechStart: .62,
+    // t, syllable, jaw, spread, round, press
+    clips: {
+      recipe: {text:'先看配方。', frames:[
+        [0,'',0],[.16,'先',.42,.7],[.29,'',.1],[.44,'看',.75,.18],
+        [.59,'闭',0,0,0,.9],[.71,'配',.4,.8],[.81,'',.08],[.94,'方',.68,.12],[1.09,'',0]
+      ]},
+      order: {text:'顺序错了。', frames:[
+        [0,'',0],[.16,'顺',.35,0,.78],[.33,'',.13],[.47,'序',.28,.1,.58],
+        [.62,'',.08],[.74,'错',.56,0,.88],[.9,'了',.36,.25],[1.04,'',0]
+      ]}
     },
     lines: {
       approach: '先看配方，再碰药瓶。',
       questBrief: '林中小屋的巡林簿受了潮。配一剂显影药水，把还能读出来的那一页带回来。',
       wrongPour: '你刚才倒了什么？',
-      wrongPourPool: [
-        '你刚才倒了什么？',
-        '我相信，阅读配方并不需要太高深的魔法。',
-        '或许你愿意告诉我，你为什么认为这是正确的？',
-        '如果你的目的是毁掉这锅药剂，那么恭喜你。',
-        '看清楚，再动手。这个要求很难吗？',
-        '下一次，希望你能先使用你的大脑。',
-        '这已经是你第二次犯同样的错误了。'
-      ],
       success: '至少这次，你看了配方。',
       successPool: [
         '至少这次，你看了配方。',
@@ -55,25 +41,6 @@
       ],
       retryPrompt: '本轮配药已清空，请先重新看清配方顺序再选瓶。'
     },
-    audio: {
-      wrongPourUrl: null,
-      fallbackSynth: true
-    },
-    /* 无录音时按字幕演出的口型时间轴 */
-    lipSyncTimeline: [
-      { t: 0.00, syl: 'pre',  jaw: 0.00, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.35, brow: 0.65 },
-      { t: 0.10, syl: '你',   jaw: 0.28, lipSpread: 0.58, lipPucker: 0.10, lipPress: 0.00, brow: 0.72 },
-      { t: 0.38, syl: '刚',   jaw: 0.58, lipSpread: 0.18, lipPucker: 0.12, lipPress: 0.00, brow: 0.78 },
-      { t: 0.70, syl: '才',   jaw: 0.48, lipSpread: 0.45, lipPucker: 0.08, lipPress: 0.00, brow: 0.80 },
-      { t: 1.00, syl: '倒-a', jaw: 0.84, lipSpread: 0.12, lipPucker: 0.20, lipPress: 0.00, brow: 0.92 },
-      { t: 1.24, syl: '倒-o', jaw: 0.34, lipSpread: 0.00, lipPucker: 0.74, lipPress: 0.00, brow: 0.90 },
-      { t: 1.40, syl: '了',   jaw: 0.26, lipSpread: 0.15, lipPucker: 0.10, lipPress: 0.00, brow: 0.82 },
-      { t: 1.64, syl: '什',   jaw: 0.22, lipSpread: 0.10, lipPucker: 0.38, lipPress: 0.05, brow: 0.86 },
-      { t: 1.92, syl: '么-m', jaw: 0.02, lipSpread: 0.00, lipPucker: 0.08, lipPress: 0.96, brow: 0.94 },
-      { t: 2.08, syl: '么-e', jaw: 0.32, lipSpread: 0.22, lipPucker: 0.10, lipPress: 0.00, brow: 0.95 },
-      { t: 2.34, syl: 'end',  jaw: 0.02, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.45, brow: 0.90 },
-      { t: 2.95, syl: 'hold', jaw: 0.00, lipSpread: 0.00, lipPucker: 0.00, lipPress: 0.30, brow: 0.75 }
-    ]
   };
 
   window.HogwartsApp.PROFESSOR_CONFIG = PROFESSOR_CONFIG;

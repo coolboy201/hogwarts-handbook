@@ -37,16 +37,11 @@
     const quality = (options && options.quality) || (isMobile ? 'low' : 'high');
     const cfg = window.HogwartsApp.PROFESSOR_CONFIG || {};
     const questData = (window.HogwartsApp.DATA && window.HogwartsApp.DATA.MIST_QUEST_DATA) || {};
-    const seqCfg = cfg.sequence || {
-      glanceEnd: 0.32,
-      starePauseEnd: 0.44,
-      palmContactTime: 0.62,
-      shakeDuration: 0.17,
-      speechStart: 0.86,
-      speechDuration: 2.95,
-      withdrawStart: 3.81,
-      totalDuration: 4.35
-    };
+    Object.entries(cfg.clips).forEach(([id,clip])=>{
+      clip.url='./assets/audio/'+id+'.wav';
+      clip.timeline=clip.frames.map(([t,syl,jaw,lipSpread=0,lipPucker=0,lipPress=0])=>
+        ({t,syl,jaw,lipSpread,lipPucker,lipPress,brow:.69}));
+    });
     const lines = cfg.lines || {
       approach: '先看配方，再碰药瓶。',
       questBrief: '林中小屋的巡林簿受了潮。配一剂显影药水，把还能读出来的那一页带回来。',
@@ -273,7 +268,7 @@
     const placement = cfg.placement || { x: -2.28, y: 0, z: -2.08, rotationY: 0.48 };
     const lectern = window.HogwartsApp.Models.createLectern(THREE, textures);
     lectern.position.set(-1.98, 0, -1.52);
-    lectern.rotation.y = placement.rotationY;
+    lectern.rotation.y = .48;
     scene.add(lectern);
 
     const professorRig = new THREE.Group();
@@ -282,15 +277,15 @@
     professorRig.rotation.y = placement.rotationY;
     scene.add(professorRig);
 
-    const professorFaceKey = new THREE.PointLight(0xffead0, 14, 5.5, 2);
+    const professorFaceKey = new THREE.PointLight(0xffead0, 2.4, 5.5, 2);
     professorFaceKey.position.set(0.32, 1.88, 0.98);
     professorRig.add(professorFaceKey);
 
-    const professorFaceFill = new THREE.PointLight(0xa8c6e8, 6.5, 4.8, 2);
+    const professorFaceFill = new THREE.PointLight(0xa8c6e8, 1.25, 4.8, 2);
     professorFaceFill.position.set(-0.55, 1.65, 0.75);
     professorRig.add(professorFaceFill);
 
-    const professorRimLight = new THREE.PointLight(0x9bc4ee, 16, 4.5, 2);
+    const professorRimLight = new THREE.PointLight(0x9bc4ee, 3, 4.5, 2);
     professorRimLight.position.set(-0.35, 1.98, -0.52);
     professorRig.add(professorRimLight);
 
@@ -411,6 +406,7 @@
 
     function canStandAt(x, z) {
       const r = player.radius;
+      if (Math.hypot(x-placement.x,z-placement.z)<r+.38) return false;
       const inDoorway = Math.abs(x) <= 0.78;
       const maxZ = inDoorway ? 4.22 : 4.02;
       if (x < -4.02 || x > 4.02 || z < -3.72 || z > maxZ) return false;
@@ -423,8 +419,7 @@
 
     // 8. 镜头、演出、口型同步与支线状态
     let cameraMode = 'explore';
-    const scareCamera = new THREE.PerspectiveCamera(41, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 22);
-
+    const queue = [];
     let brewStep = 0;
     let selectedIngredientId = null;
     let wrongCountInRound = 0;
@@ -447,7 +442,6 @@
       elapsed: 0,
       reducedMotion: false,
       shakeScale: 1.0,
-      slamFired: false,
       speechStarted: false,
       voiceEl: null,
       shakeOffsetY: 0,
@@ -455,9 +449,6 @@
       lastShakeStartAt: null,
       lastSlamSoundAt: null,
       lastSyllable: '',
-      spokenLine: lines.wrongPour,
-      savedPlayer: null,
-      onComplete: null,
       onSpeechStart: null
     };
 
@@ -507,7 +498,7 @@
       headNode.rotation.set(0, 0, 0);
       setRightArm(0, 0, 0, 0);
       applyFace({ jaw: 0, lipSpread: 0, lipPucker: 0, lipPress: 0.2, brow: 0.15, blink: 0, gazeX: 0, gazeY: 0, hairSwayX: 0, hairSwayZ: 0 });
-      professorFaceKey.intensity = 14;
+      professorFaceKey.intensity = 2.4;
     }
 
     function resetBrewing() {
@@ -528,7 +519,7 @@
     }
 
     function selectIngredient(ingId) {
-      if (scareState.active || activePour) {
+      if (cameraMode !== 'workbench' || activePour) {
         return { blocked: true, selectedId: selectedIngredientId };
       }
       const list = (questData.ingredients) || [];
@@ -552,32 +543,27 @@
       if (!scareState.active) return false;
       scareState.active = false;
       scareState.elapsed = 0;
-      scareState.slamFired = false;
       scareState.speechStarted = false;
       scareState.shakeOffsetY = 0;
-      scareState.onComplete = null;
       scareState.onSpeechStart = null;
       scareState.voiceEl = null;
       if (window.HogwartsApp.Sound) {
         if (window.HogwartsApp.Sound.stopVoiceClip) window.HogwartsApp.Sound.stopVoiceClip();
         if (window.HogwartsApp.Sound.duckAmbient) window.HogwartsApp.Sound.duckAmbient(false);
       }
-      if (scareState.savedPlayer) {
-        player.pos.copy(scareState.savedPlayer.pos);
-        player.yaw = scareState.savedPlayer.yaw;
-        player.pitch = scareState.savedPlayer.pitch;
-        scareState.savedPlayer = null;
-      }
-      activePour = null;
-      bottleRattleTimer = 0;
+      window.HogwartsApp.Sound?.stopImpact();
+      activePour=null;
+      resetBottlePositions();
+      queue.length=0;
+      bottleRattleTimer=0;
       resetProfessorPose();
-      resetBrewing();
+      if (scareState.onEnd) scareState.onEnd();
       return true;
     }
 
     function pourSelected(callbacks) {
       const cb = callbacks || {};
-      if (scareState.active || activePour) {
+      if (cameraMode !== 'workbench' || activePour) {
         return { blocked: true, message: '请等待当前动作结束。' };
       }
       if (brewStep >= 3) {
@@ -642,42 +628,25 @@
         }
       }
 
-      // 每次倒错都触发训斥，尊重减少动态效果设置
-      wrongCountInRound += 1;
+      // One committed mismatch, one queued response. Clear only the failed recipe.
+      wrongCountInRound++;
+      const clip = order.includes(ingId) ? cfg.clips.order : cfg.clips.recipe;
+      brewStep=0;
+      recipeBoard.userData.updateSteps(0);
       spawnParticles('smoke');
-      setLiquidReaction(4, 0x4b2a54, 0x7db348, 0x9d74b0, 14);
-      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPotionErr();
+      setLiquidReaction(4,0x4b2a54,0x7db348,0x9d74b0,14);
+      window.HogwartsApp.Sound?.playPotionErr();
+      queue.push({clip,cb});
+      if (!scareState.active) startReaction();
+      return {ok:false,scareTriggered:true,step:0,message:lines.retryPrompt};
+    }
 
-      const reduced = Boolean(cb.reducedMotion) || cb.scareEnabled === false;
-      scareState.active = true;
-      scareState.elapsed = 0;
-      scareState.reducedMotion = reduced;
-      scareState.shakeScale = typeof cb.shakeIntensity === 'number' ? Math.max(0, Math.min(1.5, cb.shakeIntensity)) : 1.0;
-      scareState.slamFired = false;
-      scareState.speechStarted = false;
-      scareState.voiceEl = null;
-      scareState.shakeOffsetY = 0;
-      scareState.lastPalmContactAt = null;
-      scareState.lastShakeStartAt = null;
-      scareState.lastSlamSoundAt = null;
-      scareState.lastSyllable = '';
-      scareState.spokenLine = lines.wrongPour;
-      scareState.savedPlayer = { pos: player.pos.clone(), yaw: player.yaw, pitch: player.pitch };
-      scareState.onComplete = typeof cb.onScareComplete === 'function' ? cb.onScareComplete : null;
-      scareState.onSpeechStart = typeof cb.onSpeechStart === 'function' ? cb.onSpeechStart : null;
-
-      if (!reduced) {
-        professorFaceKey.intensity = 18;
-      }
-
-      return {
-        ok: false,
-        scareTriggered: true,
-        reducedMotion: reduced,
-        step: brewStep,
-        professorLine: scareState.spokenLine,
-        message: '坩埚冒出一团灰烟……'
-      };
+    function startReaction(){
+      const {clip,cb}=queue.shift();
+      Object.assign(scareState,{active:true,clip,elapsed:0,impact:null,release:null,
+        voiceEl:null,speechStarted:false,caption:false,onEnd:cb.onSpeechEnd,
+        onSpeechStart:cb.onSpeechStart,reducedMotion:cb.reducedMotion||cb.scareEnabled===false,
+        shakeScale:cb.shakeIntensity??1,shakeOffsetY:0,initialYaw:headNode.rotation.y});
     }
 
     function inspectRunes() {
@@ -690,31 +659,66 @@
       return true;
     }
 
-    function updateScareCamera(seqTime, aspect) {
-      const off = cfg.scareCameraOffset || { forward: 0.98, height: 1.59, lookHeight: 1.55, desktopFov: 38, portraitFov: 48 };
-      const isPortrait = aspect < 0.85;
-      scareCamera.fov = isPortrait ? (off.portraitFov || 48) : (off.desktopFov || 38);
-      scareCamera.aspect = aspect;
-      scareCamera.updateProjectionMatrix();
+    const clamp=x=>Math.max(0,Math.min(1,x));
+    function smooth(x){const u=clamp(x);return u*u*(3-2*u);}
+    // Solve the two sleeve segments in the shoulder plane. Wrist stays horizontal.
+    function strike(lean,weight,height){
+      const dz=.425-.20*Math.sin(weight*Math.PI)-.41*Math.sin(lean)-.01*Math.cos(lean);
+      const down=1+.41*Math.cos(lean)-.01*Math.sin(lean)-cfg.benchTopY-.0225-height;
+      const bend=Math.acos(THREE.MathUtils.clamp((down*down+dz*dz-.32**2-.29**2)/(.64*.29),-1,1));
+      const shoulder=-lean-Math.atan2(dz,down)+Math.atan2(.29*Math.sin(bend),.32+.29*Math.cos(bend));
+      setRightArm(shoulder*weight,0,-bend*weight,(bend-shoulder-lean)*weight);
+    }
 
-      const approachU = Math.max(0, Math.min(1, (seqTime - 0.14) / 0.56));
-      const smooth = 1 - Math.pow(1 - approachU, 3);
-      const dist = 1.40 - (1.40 - off.forward) * smooth;
-
-      let shakeY = 0;
-      if (seqTime >= seqCfg.palmContactTime && seqTime < seqCfg.palmContactTime + seqCfg.shakeDuration) {
-        const su = (seqTime - seqCfg.palmContactTime) / seqCfg.shakeDuration;
-        const amp = (isMobile ? 0.017 : 0.030) * scareState.shakeScale;
-        // 先短促下沉再回弹衰减，在开口前彻底归零稳住画面
-        shakeY = -Math.sin(su * Math.PI * 2.0) * Math.exp(-su * 4.2) * amp;
+    function react(dt,camera){
+      const r=scareState, sound=window.HogwartsApp.Sound;
+      const t=r.elapsed+=dt, speech=t-cfg.speechStart;
+      let vis={jaw:0,lipPress:.6};
+      if(speech>=0 && r.release===null){
+        if(!r.speechStarted){
+          r.speechStarted=true;
+          r.voiceEl=sound?.playVoiceClip(r.clip.url);
+        }
+        const el=r.voiceEl;
+        const failed=!el||el.error||el.playFailed||speech>3.5;
+        const clock=failed?speech:el.currentTime;
+        if(!r.caption && (failed||clock>0)){
+          r.caption=true;
+          r.onSpeechStart?.(r.clip.text,4000);
+        }
+        vis=sampleLipSync(r.clip.timeline,clock);
+        r.lastSyllable=vis.syl;
+        if(failed?speech>=1.55:el.ended){
+          sound?.stopVoiceClip();
+          r.onEnd?.();
+          r.release=t;
+        }
       }
-      scareState.shakeOffsetY = shakeY;
-
-      const localCam = new THREE.Vector3(0, off.height + shakeY, dist);
-      const localLook = new THREE.Vector3(0, (isPortrait ? off.lookHeight - 0.04 : off.lookHeight) + shakeY * 0.38, 0.10);
-      professorRig.updateMatrixWorld(true);
-      scareCamera.position.copy(localCam.applyMatrix4(professorRig.matrixWorld));
-      scareCamera.lookAt(localLook.applyMatrix4(professorRig.matrixWorld));
+      const a=r.release===null?0:t-r.release;
+      const out=smooth((a-.72)/.48), hold=1-out;
+      const lift=smooth(a/.38), hit=clamp((a-.38)/.14);
+      const lean=(r.reducedMotion ? .035 : .09)*smooth((t-.22)/.45)*hold+.045*hit*hold;
+      const yaw=THREE.MathUtils.clamp(Math.atan2(camera.position.x-placement.x,camera.position.z-placement.z),-.85,.85);
+      spineNode.position.y=1;
+      spineNode.rotation.set(lean,yaw*.23*smooth((t-.24)/.36)*(1-lift),0);
+      headNode.rotation.set(-lean*.8+.11*(1-smooth(t/.32)),THREE.MathUtils.lerp(r.initialYaw,yaw,smooth((t-.12)/.36))-spineNode.rotation.y,0);
+      applyFace({...vis,brow:.18+.56*smooth((t-.23)/.32)*hold,gazeX:(yaw-headNode.rotation.y)*.29,
+        gazeY:.21*(1-smooth(t/.16))-.035,hairSwayX:.04*hit*hold});
+      strike(lean,lift*hold,(r.reducedMotion ? .115 : .29)*(1-hit*hit)+.26*out);
+      // The contact marker fires after the solved pose, before this frame renders.
+      if(hit===1 && r.impact===null){
+        r.impact=t;
+        r.lastPalmContactAt=r.lastSlamSoundAt=r.lastShakeStartAt=t;
+        bottleRattleTimer=.28;
+        sound?.playTableSlam();sound?.playBottleRattle();
+      }
+      const u=r.impact===null?1:(t-r.impact)/.18;
+      r.shakeOffsetY=r.reducedMotion||u>=1?0:-(isMobile ? .012 : .024)*r.shakeScale*Math.cos(10*u)*(1-u)**3;
+      if(out===1){
+        r.active=false;
+        resetProfessorPose();
+        if(queue.length) startReaction();
+      }
     }
 
     function update(dt, elapsed, camera, keys, reducedMotion, joyVec) {
@@ -725,136 +729,6 @@
         cauldron.userData.liquidUniforms.uTime.value = elapsed;
       }
 
-      if (scareState.active) {
-        scareState.elapsed += dt;
-        const t = scareState.elapsed;
-        const stareEnd = seqCfg.starePauseEnd || (seqCfg.glanceEnd + 0.12);
-
-        if (!scareState.reducedMotion) {
-          const stepIn = Math.max(0, Math.min(1, t / 0.52));
-          const stepOut = t >= seqCfg.withdrawStart
-            ? Math.max(0, Math.min(1, (t - seqCfg.withdrawStart) / Math.max(0.1, seqCfg.totalDuration - seqCfg.withdrawStart)))
-            : 0;
-          const standWeight = stepIn * (1 - stepOut);
-
-          professorRig.position.set(
-            placement.x + (-1.08 - placement.x) * standWeight,
-            0,
-            placement.z + (-1.28 - placement.z) * standWeight
-          );
-          professorRig.rotation.y = placement.rotationY + (0.0 - placement.rotationY) * standWeight;
-        }
-
-        if (t < seqCfg.glanceEnd) {
-          const gu = t / seqCfg.glanceEnd;
-          const lookDown = gu < 0.6 ? Math.sin((gu / 0.6) * Math.PI) : 0;
-          headNode.rotation.set(0.20 * lookDown, -0.16 * lookDown, 0);
-          spineNode.rotation.set(0.04 * lookDown, 0, 0);
-          setRightArm(0, 0, 0, 0);
-          applyFace({ jaw: 0, lipPress: 0.35, brow: 0.35 + gu * 0.25, gazeX: 0, gazeY: -0.22 * lookDown, hairSwayX: 0.05 * lookDown });
-        } else if (t < stareEnd) {
-          // 明确停顿半拍：视线先锁死玩家、眉头略收，蓄势后再抬手拍桌
-          const pu = (t - seqCfg.glanceEnd) / Math.max(0.01, stareEnd - seqCfg.glanceEnd);
-          headNode.rotation.set(-0.02 * pu, 0, 0);
-          spineNode.rotation.set(0.05 * pu, 0, 0);
-          setRightArm(-0.12 * pu, 0.04 * pu, -0.10 * pu, 0);
-          applyFace({ jaw: 0, lipPress: 0.42, brow: 0.62 + 0.12 * pu, gazeX: 0, gazeY: 0.02, hairSwayX: 0.04 * pu });
-        } else if (t < seqCfg.palmContactTime) {
-          const ru = (t - stareEnd) / Math.max(0.01, seqCfg.palmContactTime - stareEnd);
-          const raise = Math.sin(ru * Math.PI * 0.62);
-          const slamDown = ru > 0.62 ? (ru - 0.62) / 0.38 : 0;
-          const shoulderX = -0.88 * raise + 0.38 * slamDown;
-          const elbowX = -0.58 * raise + 0.40 * slamDown;
-          setRightArm(shoulderX, 0.07, elbowX, 0.56 * slamDown);
-          spineNode.rotation.set(0.05 + 0.13 * slamDown, 0, 0);
-          headNode.rotation.set(-0.08 * slamDown, 0, 0);
-          applyFace({ jaw: 0, lipPress: 0.46, brow: 0.74, gazeX: 0, gazeY: 0, hairSwayX: 0.13 * slamDown });
-        } else if (t < seqCfg.withdrawStart) {
-          if (!scareState.slamFired) {
-            scareState.slamFired = true;
-            scareState.lastPalmContactAt = t;
-            scareState.lastSlamSoundAt = t;
-            scareState.lastShakeStartAt = t;
-            bottleRattleTimer = 0.28;
-            if (window.HogwartsApp.Sound) {
-              window.HogwartsApp.Sound.playTableSlam();
-              window.HogwartsApp.Sound.playBottleRattle();
-              if (window.HogwartsApp.Sound.duckAmbient) window.HogwartsApp.Sound.duckAmbient(true);
-            }
-          }
-
-          const impactDamp = Math.exp(-(t - seqCfg.palmContactTime) * 14);
-          const leanU = Math.min(1, (t - seqCfg.palmContactTime) / 0.22);
-          const leanAmt = scareState.reducedMotion ? 0.06 : (0.17 + 0.05 * leanU);
-          spineNode.rotation.set(leanAmt + impactDamp * 0.028, 0, 0);
-          headNode.rotation.set(-leanAmt * 0.62, 0, 0);
-          // 按操作台桌面高度 y=0.99 校准撑桌姿态，手掌贴平桌面不穿插
-          setRightArm(-0.46 - leanAmt * 0.25, 0.06, -0.18, 0.64 + leanAmt * 0.20);
-
-          if (t >= seqCfg.speechStart) {
-            if (!scareState.speechStarted) {
-              scareState.speechStarted = true;
-              if (window.HogwartsApp.Sound && cfg.audio && cfg.audio.wrongPourUrl) {
-                scareState.voiceEl = window.HogwartsApp.Sound.playVoiceClip(cfg.audio.wrongPourUrl);
-              }
-              if (scareState.onSpeechStart) scareState.onSpeechStart(scareState.spokenLine);
-            }
-
-            let speechT = t - seqCfg.speechStart;
-            if (scareState.voiceEl && !scareState.voiceEl.paused && scareState.voiceEl.currentTime > 0) {
-              speechT = scareState.voiceEl.currentTime;
-            }
-            const vis = sampleLipSync(cfg.lipSyncTimeline, speechT);
-            scareState.lastSyllable = vis.syl || '';
-            applyFace({
-              jaw: vis.jaw,
-              lipSpread: vis.lipSpread,
-              lipPucker: vis.lipPucker,
-              lipPress: vis.lipPress,
-              brow: vis.brow,
-              blink: 0,
-              gazeX: 0,
-              gazeY: 0,
-              hairSwayX: leanAmt * 0.55 + impactDamp * 0.08
-            });
-          } else {
-            applyFace({ jaw: 0, lipPress: 0.4, brow: 0.78, gazeX: 0, gazeY: 0, hairSwayX: leanAmt * 0.6 + impactDamp * 0.12 });
-          }
-        } else {
-          const wu = Math.min(1, (t - seqCfg.withdrawStart) / Math.max(0.1, seqCfg.totalDuration - seqCfg.withdrawStart));
-          const inv = 1 - wu;
-          spineNode.rotation.set(0.22 * inv, 0, 0);
-          headNode.rotation.set(-0.14 * inv, 0, 0);
-          setRightArm(-0.52 * inv, 0.06 * inv, -0.14 * inv, 0.66 * inv);
-          applyFace({ jaw: 0, lipPress: 0.3 * inv, brow: 0.65 * inv + 0.15, gazeX: 0, gazeY: 0, hairSwayX: 0.1 * inv });
-        }
-
-        if (!scareState.reducedMotion) {
-          updateScareCamera(t, camera.aspect);
-        }
-
-        if (t >= seqCfg.totalDuration) {
-          const doneCb = scareState.onComplete;
-          scareState.active = false;
-          scareState.elapsed = 0;
-          scareState.shakeOffsetY = 0;
-          scareState.onComplete = null;
-          scareState.onSpeechStart = null;
-          if (window.HogwartsApp.Sound) {
-            if (window.HogwartsApp.Sound.stopVoiceClip) window.HogwartsApp.Sound.stopVoiceClip();
-            if (window.HogwartsApp.Sound.duckAmbient) window.HogwartsApp.Sound.duckAmbient(false);
-          }
-          if (scareState.savedPlayer) {
-            player.pos.copy(scareState.savedPlayer.pos);
-            player.yaw = scareState.savedPlayer.yaw;
-            player.pitch = scareState.savedPlayer.pitch;
-            scareState.savedPlayer = null;
-          }
-          resetProfessorPose();
-          resetBrewing();
-          if (doneCb) doneCb(lines.retryPrompt);
-        }
-      } else {
         if (cameraMode === 'explore') {
           const sprint = keys && (keys.ShiftLeft || keys.ShiftRight) ? 1.45 : 1.0;
           const speed = 2.9 * sprint;
@@ -916,17 +790,19 @@
           const distProf = Math.hypot(player.pos.x - professorRig.position.x, player.pos.z - professorRig.position.z);
           if (distDoor < 1.35) {
             promptItem = { action: 'exit_corridor', label: '走出地窖门' };
-          } else if (distProf < 2.25) {
+          } else if (distProf < 2.25 && !scareState.active) {
             promptItem = { action: 'talk_professor', label: '与斯内普教授交谈' };
           } else if (distBench < 1.9) {
             promptItem = { action: 'enter_workbench', label: '靠近操作台配药' };
           }
         } else {
-          const targetPos = isMobile ? new THREE.Vector3(0, 2.28, 1.38) : new THREE.Vector3(0, 2.12, 1.06);
+          const targetPos = isMobile ? new THREE.Vector3(-.62, 2.14, 1.38) : new THREE.Vector3(-.56, 2.12, 1.06);
           camera.position.lerp(targetPos, Math.min(1, dt * 6));
-          camera.lookAt(0, 1.34, -0.42);
+          camera.lookAt(isMobile ? -.55 : -.32, 1.49, -.42);
         }
 
+      if(scareState.active) react(dt,camera);
+      else {
         // 教授常态呼吸、随机眨眼与智能视线追踪（选瓶看瓶、倾倒看锅、靠近先转眼再转头）
         const refX = cameraMode === 'workbench' ? (selectedIngredientId ? -0.78 : 0) : player.pos.x;
         const refZ = cameraMode === 'workbench' ? (selectedIngredientId ? -0.26 : 1.05) : player.pos.z;
@@ -968,7 +844,7 @@
             blinkVal = Math.sin(bp * Math.PI);
           }
         }
-        applyFace({ jaw: 0, lipPress: 0.2, brow: 0.18, blink: blinkVal, gazeX: currentGazeX, gazeY: activePour ? -0.18 : 0, hairSwayZ: hairLagZ });
+        applyFace({ jaw: 0, lipPress: 0.2, brow: 0.18, blink: blinkVal, gazeX: currentGazeX+.038*Math.sin(elapsed*1.3), gazeY: activePour ? 0.18 : .025*Math.sin(elapsed*1.8), hairSwayZ: hairLagZ });
       }
 
       // 桌面药瓶受拍桌震动轻颤
@@ -992,7 +868,7 @@
       }
 
       // 选中药瓶微浮
-      if (!activePour && !scareState.active && selectedIngredientId && bench.userData.bottles[selectedIngredientId]) {
+      if (!activePour && selectedIngredientId && bench.userData.bottles[selectedIngredientId]) {
         const sb = bench.userData.bottles[selectedIngredientId];
         const bob = reducedMotion ? 0 : Math.sin(elapsed * 4.5) * 0.014;
         sb.position.y = sb.userData.homePos.y + 0.13 + bob;
@@ -1061,8 +937,7 @@
       return {
         promptItem: promptItem,
         approachLine: approachLine,
-        useScareCamera: scareState.active && !scareState.reducedMotion,
-        scareCamera: scareCamera,
+        shake: scareState.shakeOffsetY,
         scareActive: scareState.active,
         scareDebug: {
           palmContactAt: scareState.lastPalmContactAt,
@@ -1084,12 +959,12 @@
       walkableMeshes: walkableMeshes,
       player: player,
       jump: function () {
-        if (cameraMode === 'explore' && !scareState.active && player.pos.y <= 1.66) {
+        if (cameraMode === 'explore' && player.pos.y <= 1.66) {
           player.velY = 4.2;
         }
       },
       setMoveTarget: function (pt) {
-        if (scareState.active) return;
+
         const clampedX = Math.max(-3.95, Math.min(3.95, pt.x));
         const clampedZ = Math.max(-3.65, Math.min(4.18, pt.z));
         if (canStandAt(clampedX, clampedZ)) {
@@ -1097,6 +972,7 @@
         }
       },
       resetEntryPosition: function () {
+        cancelScare();
         player.pos.set(0, 1.65, 3.35);
         player.yaw = 0;
         player.pitch = -0.05;
@@ -1105,12 +981,13 @@
         hasGreetedPlayer = false;
       },
       setCameraMode: function (m) {
+        if(m!=="workbench") selectedIngredientId=null;
         cameraMode = m === 'workbench' ? 'workbench' : 'explore';
         player.target = null;
       },
       getCameraMode: function () { return cameraMode; },
       adjustExploreLook: function (dyaw, dpitch) {
-        if (scareState.active) return;
+
         player.yaw += dyaw;
         player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch + dpitch));
       },
@@ -1122,8 +999,8 @@
           configuredPath: cfg.modelUrl || 'none',
           glbProbeState: glbProbeState,
           glbLoaded: glbLoaded,
-          activeRig: 'procedural_sculpted_44x34_rig',
-          summary: '当前渲染：连续曲面雕塑教授骨架 (64×48 头部+22束长发+口型绑定) | GLB 探测(' + (cfg.modelUrl || '无') + ')：' + glbProbeState
+          activeRig: 'procedural_sculpted_65x74_rig',
+          summary: '当前渲染：连续曲面雕塑教授骨架 (65×74 头部+26束长发+口型绑定) | GLB 探测(' + (cfg.modelUrl || '无') + ')：' + glbProbeState
         };
       },
       setAmbientBoost: function (mult) {
@@ -1135,7 +1012,7 @@
       pourSelected: pourSelected,
       cancelScare: cancelScare,
       inspectRunes: inspectRunes,
-      resetBrewing: resetBrewing,
+      resetBrewing(){ cancelScare(); resetBrewing(); wrongCountInRound=0; },
       canStandAt: canStandAt,
       getBrewStatus: function () {
         return {
@@ -1144,7 +1021,7 @@
           runeReady: runeReadyToInspect,
           runeInspected: runeInspected,
           scareActive: scareState.active,
-          wrongCountInRound: wrongCountInRound,
+          pouring: !!activePour, queued: queue.length, wrongCountInRound: wrongCountInRound,
           glbLoaded: glbLoaded
         };
       },

@@ -2693,3 +2693,25 @@ body.has-webgl .landing-backdrop {
   border: 1px solid rgba(143, 161, 181, 0.42);
   color: #c7d4e2;
 }
+
+/* Keep recipe controls and the professor visible together. */
+.hud-3d:has(#potions-3d-hud:not([hidden])) .quest-tracker-pill,
+.hud-3d:has(#potions-3d-hud:not([hidden])) .hud-hint-bar { display:none }
+.hud-3d:has(#potions-3d-hud:not([hidden])) .professor-subtitle-bar {
+  top: 11%; padding: 5px 14px; width:max-content;
+}
+@media(max-width:760px){
+  .hud-3d .hud-top-bar .top-bar-left {display:none}
+  .hud-3d .hud-top-bar .top-nav {width:100%;justify-content:space-evenly;gap:2px}
+  .hud-3d .hud-top-bar .nav-btn {padding:6px}
+  .hud-3d .potions-hud-top {justify-content:center}
+  .hud-3d .potions-hud-top .exp-step-badge {display:none}
+  .hud-3d:has(#potions-3d-hud:not([hidden])) .professor-subtitle-bar {top:16%}
+}
+@media(max-height:740px), (max-width:760px){
+  .potions-hud-bottom .ingredient-sub {display:none}
+  .potions-hud-bottom .ingredient-btn {min-height:36px;padding:6px}
+  .potions-hud-bottom {padding:7px 10px}
+  .potions-hud-bottom .potions-3d-ingredients {gap:5px;margin-bottom:6px}
+  .potions-hud-bottom .potions-3d-status {margin-bottom:6px}
+}

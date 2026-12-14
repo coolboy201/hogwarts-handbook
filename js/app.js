@@ -214,7 +214,7 @@
     const profEl = document.getElementById('dev-prof-status');
     const camEl = document.getElementById('dev-cam-status');
     if (profEl) {
-      profEl.textContent = diag.professor ? diag.professor.summary : '待进入魔药教室检测（默认使用 44×34 连续曲面雕塑教授骨架）';
+      profEl.textContent = diag.professor ? diag.professor.summary : '待进入魔药教室检测（默认使用 65×74 连续曲面雕塑教授骨架）';
     }
     if (camEl) {
       camEl.textContent = diag.cameraText;
@@ -432,8 +432,11 @@
     const pot = Engine && Engine.scenes.potions;
     if (!pot) return;
     pot.setCameraMode(mode);
+    refreshPotions3DUI();
     const isBench = mode === 'workbench';
-    if (Engine.notifyInputState) {
+    if (isBench && Engine.exitPointerLock) {
+      Engine.exitPointerLock();
+    } else if (Engine.notifyInputState) {
       Engine.notifyInputState();
     }
     document.getElementById('potions-explore-bar').hidden = isBench;
@@ -651,14 +654,7 @@
       onSpeechStart: function (line, durationMs) {
         showProfessorSubtitle(line, durationMs || 3200, true);
       },
-      onScareComplete: function (retryPrompt) {
-        const statusEl = document.getElementById('potions-3d-status');
-        if (statusEl) {
-          statusEl.textContent = retryPrompt || '本轮配药已清空，请重新查看配方。';
-          statusEl.className = 'potions-3d-status is-error';
-        }
-        refreshPotions3DUI();
-      }
+      onSpeechEnd: hideProfessorSubtitle
     });
 
     if (!res || res.blocked) return;
@@ -716,12 +712,12 @@
     document.querySelectorAll('[data-3d-ing]').forEach(function (btn) {
       const id = btn.getAttribute('data-3d-ing');
       btn.classList.toggle('is-selected', id === info.selectedId);
-      btn.disabled = Boolean(info.scareActive || info.step >= 3);
+      btn.disabled = Boolean(info.step >= 3);
     });
 
     const pourBtn = document.getElementById('btn-potions-pour');
     if (pourBtn) {
-      pourBtn.disabled = Boolean(info.scareActive || !info.selectedId || info.step >= 3);
+      pourBtn.disabled = Boolean(!info.selectedId || info.step >= 3);
       pourBtn.hidden = info.step >= 3;
     }
 
@@ -1295,6 +1291,11 @@
       if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
     });
 
+    window.addEventListener('keydown', e=>{
+      const engine=window.HogwartsApp.Engine3D;
+      if(engine.activeSceneName==='potions' && !engine.paused && engine.scenes.potions?.getCameraMode()==='workbench'
+        && /^(Key[WASD]|Arrow(Up|Down|Left|Right)|Space)$/.test(e.code)) setPotionsCameraUI('explore');
+    },true);
     document.getElementById('btn-potions-pour').addEventListener('click', handle3DPotionPour);
     document.getElementById('btn-inspect-runes').addEventListener('click', handle3DInspectRunes);
     document.getElementById('btn-potions-next-goal').addEventListener('click', function () {

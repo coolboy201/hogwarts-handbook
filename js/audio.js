@@ -35,6 +35,7 @@
     gain.connect(audio.destination);
     osc.start(now);
     osc.stop(now + duration + 0.02);
+    return osc;
   }
 
   function playNoiseBurst(duration, gainVal, filterFreq, panVal) {
@@ -64,6 +65,7 @@
       gain.connect(audio.destination);
     }
     src.start();
+    return src;
   }
 
   function startBubbleLoop() {
@@ -80,6 +82,7 @@
   const Sound = {
     setEnabled(flag) {
       enabled = Boolean(flag);
+      if(this._voiceEl) this._voiceEl.muted=!enabled;
       if (enabled) {
         ensureContext();
         startBubbleLoop();
@@ -144,7 +147,12 @@
       playTone(205, 0.18, 'sawtooth', 0.025, 0);
       playTone(158, 0.28, 'triangle', 0.03, 0.1);
     },
+    stopImpact(){
+      for(const node of this.impactNodes || []) node?.disconnect();
+      this.impactNodes=[];
+    },
     playTableSlam() {
+      this.stopImpact();
       // 沉闷的木桌受击低频 + 手掌拍击瞬态（无刺耳高频）
       const audio = ensureContext();
       if (!audio) return;
@@ -161,12 +169,12 @@
       gain.connect(audio.destination);
       osc.start(now);
       osc.stop(now + 0.24);
-      playNoiseBurst(0.11, 0.085, 520);
+      this.impactNodes.push(osc,playNoiseBurst(0.11, 0.085, 520));
     },
     playBottleRattle() {
-      playTone(1480, 0.045, 'sine', 0.012, 0.01);
-      playTone(1760, 0.04, 'sine', 0.01, 0.07);
-      playTone(1560, 0.035, 'sine', 0.008, 0.14);
+      this.impactNodes.push(playTone(1480, 0.045, 'sine', 0.012, 0.01));
+      this.impactNodes.push(playTone(1760, 0.04, 'sine', 0.01, 0.07));
+      this.impactNodes.push(playTone(1560, 0.035, 'sine', 0.008, 0.14));
     },
     unlockFromGesture() {
       if (enabled) ensureContext();
@@ -180,9 +188,10 @@
         el.currentTime = 0;
         el.muted = !enabled;
         this._voiceEl = el;
+        el.playbackRate=.88; el.preservesPitch=false;
         const p = el.play();
         if (p && typeof p.catch === 'function') {
-          p.catch(function () {});
+          p.catch(function () {el.playFailed=true;});
         }
         return el;
       } catch (e) {
