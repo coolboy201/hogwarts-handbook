@@ -379,9 +379,11 @@
     updateQuestTracker();
 
     Engine.setPaused(false);
-    Engine.loadScene('potions').then(function () {
+    Engine.loadScene('potions').then(function (loaded) {
       const pot = Engine.scenes.potions;
-      if (pot) {
+      if (loaded && pot) {
+        State.setLocation('potions');
+        document.getElementById('hud3d-location-name').textContent = '地下一层 · 魔药教室';
         pot.resetEntryPosition();
         if (Engine.applyGraphicsSettings) Engine.applyGraphicsSettings(state.graphics);
         setPotionsCameraUI(startInWorkbench ? 'workbench' : 'explore');
