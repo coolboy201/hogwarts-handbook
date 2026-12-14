@@ -386,6 +386,29 @@
     ghLight.position.set(0, 4.2, -6.5);
     scene.add(ghLight);
 
+    // 主走廊东墙：通往 3D 图书馆（UW Suzzallo & Allen Libraries）的橡木拱门
+    const libFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.45, 2.35), trimStoneMat);
+    libFrame.position.set(3.26, 2.52, -4.8);
+    scene.add(libFrame);
+
+    const libDoor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.15, 1.95), oakMat);
+    libDoor.position.set(3.20, 2.38, -4.8);
+    scene.add(libDoor);
+
+    const libHandle = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.022, 8, 16), brassMat);
+    libHandle.position.set(3.06, 2.05, -4.25);
+    libHandle.rotation.y = Math.PI / 2;
+    scene.add(libHandle);
+
+    const libSign = window.HogwartsApp.Models.createSignPlaque(THREE, '图书馆 · Suzzallo & Allen', '西雅图哥特阅览室 · 按 E 进入', '#e5be6c');
+    libSign.rotation.y = -Math.PI / 2;
+    libSign.position.set(3.14, 4.32, -4.8);
+    scene.add(libSign);
+
+    const libSconceLight = new THREE.PointLight(0xffcf82, 22, 11, 2);
+    libSconceLight.position.set(2.55, 3.55, -4.8);
+    scene.add(libSconceLight);
+
     // 地窖铁木门（通往 3D 魔药教室）
     const cellarDoor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.9, 1.9), ironDoorMat);
     cellarDoor.position.set(-8.42, 2.25, -1.5);
@@ -589,6 +612,14 @@
         label: '打开地窖门 · 进入魔药教室',
         type: 'action',
         action: 'enter_potions'
+      },
+      {
+        id: 'library_door',
+        pos: new THREE.Vector3(2.5, 2.0, -4.8),
+        radius: 2.5,
+        label: '推开橡木拱门 · 进入图书馆（Suzzallo & Allen）',
+        type: 'action',
+        action: 'enter_library'
       },
       {
         id: 'forest_gate',
@@ -841,11 +872,30 @@
       targetRing.material.opacity = 0;
     }
 
+    function setReturnPoint(source) {
+      activeCameraPreset = null;
+      player.velY = 0;
+      player.moveTarget = null;
+      targetRing.material.opacity = 0;
+      if (source === 'library') {
+        // 返回走廊中轴安全点（距图书馆门 2.85m > 2.5m 触发半径），面向西侧走廊，不会落地即重复触发进门
+        player.pos.set(-0.35, 0.8, -4.8);
+        player.yaw = Math.PI / 2;
+        player.pitch = 0.04;
+        grandGateOpen = true;
+        grandGateProgress = 1;
+        if (arch.userData && arch.userData.setGateOpenProgress) {
+          arch.userData.setGateOpenProgress(1);
+        }
+      }
+    }
+
     return {
       scene: scene,
       player: player,
       walkableMeshes: walkableMeshes,
       setMoveTarget: setMoveTarget,
+      setReturnPoint: setReturnPoint,
       getFloorY: getFloorY,
       isInsideWalkableBounds: isInsideWalkableBounds,
       toggleGrandGate: toggleGrandGate,

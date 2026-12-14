@@ -1,6 +1,7 @@
 /* ============================================================
    js/three/glbLoader.js — 轻量零依赖 glTF 2.0 (.glb) 加载器
-   支持网格、PBR 材质、节点层级与关键帧骨骼/节点动画（适配 Three.js r160 全局构建与移动端 Safari/Chrome）
+   支持网格、PBR 材质、KHR_materials_emissive_strength、透明玻璃、UV、node.extras、
+   node.matrix、节点层级与关键帧动画（适配 Three.js r160 离线构建与移动端）
    ============================================================ */
 (function () {
   window.HogwartsApp = window.HogwartsApp || {};
@@ -78,33 +79,43 @@
 
     if (!gltf || !binBuffer) throw new Error('GLB 缺少 JSON 或 BIN 数据块');
 
-    // 1. 构建材质
+    // 1. 构建 PBR 材质（保留材质名、透明度、发光强度与原始 baseColorFactor 标记）
     const materials = (gltf.materials || []).map(function (m) {
       const pbr = m.pbrMetallicRoughness || {};
-      const base = pbr.baseColorFactor || [0.75, 0.75, 0.75, 1];
+      const hasBase = Array.isArray(pbr.baseColorFactor);
+      const base = hasBase ? pbr.baseColorFactor : [0.75, 0.75, 0.75, 1];
       const mat = new THREE.MeshStandardMaterial({
         name: m.name || '',
         color: new THREE.Color(base[0], base[1], base[2]),
         roughness: typeof pbr.roughnessFactor === 'number' ? pbr.roughnessFactor : 0.75,
-        metalness: typeof pbr.metallicFactor === 'number' ? pbr.metallicFactor : 0.08,
+        metalness: typeof pbr.metallicFactor === 'number' ? pbr.metallicFactor : 0.06,
         side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide
       });
-      if (base[3] < 0.99) {
+      mat.userData = mat.userData || {};
+      mat.userData.hasBaseColorFactor = hasBase;
+
+      if (m.alphaMode === 'BLEND' || base[3] < 0.99) {
         mat.transparent = true;
-        mat.opacity = base[3];
+        mat.opacity = typeof base[3] === 'number' ? base[3] : 0.45;
+        mat.depthWrite = false;
+      } else if (m.alphaMode === 'MASK') {
+        mat.alphaTest = typeof m.alphaCutoff === 'number' ? m.alphaCutoff : 0.5;
       }
+
       if (m.emissiveFactor) {
         mat.emissive = new THREE.Color(m.emissiveFactor[0], m.emissiveFactor[1], m.emissiveFactor[2]);
+        const emExt = m.extensions && m.extensions.KHR_materials_emissive_strength;
+        if (emExt && typeof emExt.emissiveStrength === 'number') {
+          mat.emissiveIntensity = Math.min(3.0, emExt.emissiveStrength);
+        }
       }
       return mat;
     });
-    const fallbackMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8 });
+    const fallbackMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.8 });
 
-    // 2. 构建网格构造器
-    function buildMeshGroup(meshDef) {
-      const g = new THREE.Group();
-      g.name = meshDef.name || '';
-      (meshDef.primitives || []).forEach(function (prim) {
+    // 2. 缓存共享网格几何体（多个节点实例化复用同一 mesh 时只构建一次 BufferGeometry，大幅降低移动端内存与首屏耗时）
+    const meshPrimCache = (gltf.meshes || []).map(function (meshDef) {
+      return (meshDef.primitives || []).map(function (prim) {
         const geo = new THREE.BufferGeometry();
         if (prim.attributes && typeof prim.attributes.POSITION === 'number') {
           const pos = readAccessor(gltf, binBuffer, prim.attributes.POSITION);
@@ -116,6 +127,10 @@
         } else {
           geo.computeVertexNormals();
         }
+        if (prim.attributes && typeof prim.attributes.TEXCOORD_0 === 'number') {
+          const uv = readAccessor(gltf, binBuffer, prim.attributes.TEXCOORD_0);
+          geo.setAttribute('uv', new THREE.BufferAttribute(uv.array, uv.itemSize));
+        }
         if (typeof prim.indices === 'number') {
           const idx = readAccessor(gltf, binBuffer, prim.indices);
           geo.setIndex(new THREE.BufferAttribute(idx.array, 1));
@@ -123,21 +138,40 @@
         const mat = typeof prim.material === 'number' && materials[prim.material]
           ? materials[prim.material]
           : fallbackMat;
-        const mesh = new THREE.Mesh(geo, mat);
-        g.add(mesh);
+        return { geometry: geo, material: mat };
       });
+    });
+
+    function buildMeshGroup(meshIdx, meshDef) {
+      const g = new THREE.Group();
+      g.name = (meshDef && meshDef.name) || ('mesh_' + meshIdx);
+      const cached = meshPrimCache[meshIdx] || [];
+      for (let i = 0; i < cached.length; i++) {
+        const mesh = new THREE.Mesh(cached[i].geometry, cached[i].material);
+        g.add(mesh);
+      }
       return g;
     }
 
-    // 3. 构建节点树
+    // 3. 构建节点树（支持 TRS、matrix 与 extras）
     const nodeObjs = (gltf.nodes || []).map(function (n, idx) {
       const obj = new THREE.Group();
       obj.name = n.name || ('node_' + idx);
-      if (n.translation) obj.position.set(n.translation[0], n.translation[1], n.translation[2]);
-      if (n.rotation) obj.quaternion.set(n.rotation[0], n.rotation[1], n.rotation[2], n.rotation[3]);
-      if (n.scale) obj.scale.set(n.scale[0], n.scale[1], n.scale[2]);
+      if (n.extras) {
+        obj.userData = obj.userData || {};
+        obj.userData.gltfExtras = n.extras;
+      }
+      if (Array.isArray(n.matrix) && n.matrix.length === 16 && THREE.Matrix4) {
+        const m4 = new THREE.Matrix4();
+        m4.fromArray(n.matrix);
+        m4.decompose(obj.position, obj.quaternion, obj.scale);
+      } else {
+        if (n.translation) obj.position.set(n.translation[0], n.translation[1], n.translation[2]);
+        if (n.rotation) obj.quaternion.set(n.rotation[0], n.rotation[1], n.rotation[2], n.rotation[3]);
+        if (n.scale) obj.scale.set(n.scale[0], n.scale[1], n.scale[2]);
+      }
       if (typeof n.mesh === 'number' && gltf.meshes && gltf.meshes[n.mesh]) {
-        const meshGroup = buildMeshGroup(gltf.meshes[n.mesh]);
+        const meshGroup = buildMeshGroup(n.mesh, gltf.meshes[n.mesh]);
         obj.add(meshGroup);
       }
       return obj;
@@ -187,7 +221,7 @@
       return new THREE.AnimationClip(anim.name || ('Clip_' + aIdx), -1, tracks);
     });
 
-    return { scene: rootScene, animations: animations, nodes: nodeObjs };
+    return { scene: rootScene, animations: animations, nodes: nodeObjs, materials: materials };
   }
 
   function loadGLB(THREE, url) {

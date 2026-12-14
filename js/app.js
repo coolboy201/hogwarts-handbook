@@ -427,6 +427,138 @@
     });
   }
 
+  function show3DLibrary(requestLock) {
+    const Engine = window.HogwartsApp.Engine3D;
+    if (!Engine || !Engine.isAvailable()) {
+      openMapView('library');
+      return Promise.resolve(false);
+    }
+    Engine.cancelPotionsScare();
+    hideProfessorSubtitle();
+    currentMode = '3d';
+    last3DScene = 'library';
+    State.markEntered();
+    State.setLocation('library');
+
+    document.getElementById('landing-screen').hidden = true;
+    document.getElementById('crossing-hud').hidden = true;
+    document.getElementById('app-shell').hidden = true;
+    document.getElementById('hud-3d').hidden = false;
+    document.getElementById('corridor-controls-hint').hidden = false;
+    document.getElementById('potions-explore-bar').hidden = true;
+    document.getElementById('potions-3d-hud').hidden = true;
+    document.getElementById('potions-recipe-panel').hidden = true;
+    document.getElementById('corridor-inspect-card').hidden = true;
+    document.getElementById('corridor-prompt-wrap').hidden = true;
+    document.getElementById('hud3d-location-name').textContent = 'Red Square · Suzzallo 正立面';
+    updateTouchRoamUI(true, true);
+    updateQuestTracker();
+
+    Engine.setPaused(false);
+    return Engine.loadScene('library').then(function (ok) {
+      if (ok && requestLock && Engine.requestPointerLock) {
+        Engine.requestPointerLock();
+      }
+      return ok;
+    });
+  }
+
+  function returnToCorridorFromLibrary() {
+    const Engine = window.HogwartsApp.Engine3D;
+    if (!Engine) return;
+    Engine.corridorSnapshot = null;
+    show3DCorridor(false).then(function (ok) {
+      if (ok && Engine.scenes.corridor && Engine.scenes.corridor.setReturnPoint) {
+        Engine.scenes.corridor.setReturnPoint('library');
+        document.getElementById('hud3d-location-name').textContent = '城堡入口主走廊';
+        showToast('已离开图书馆，回到城堡主走廊。');
+      }
+    });
+  }
+
+  function openLibraryLogModal() {
+    const modal = document.getElementById('library-log-modal');
+    const excerptEl = document.getElementById('library-log-excerpt');
+    const marginBox = document.getElementById('library-log-margin-box');
+    const marginTitle = document.getElementById('library-log-margin-title');
+    const marginDetail = document.getElementById('library-log-margin-detail');
+    const revealBtn = document.getElementById('btn-library-reveal-margin');
+    const logData = window.HogwartsApp.DATA && window.HogwartsApp.DATA.LIBRARY_LOG;
+    if (!modal || !excerptEl || !logData) return;
+
+    const Engine = window.HogwartsApp.Engine3D;
+    if (Engine) {
+      if (Engine.exitPointerLock) Engine.exitPointerLock();
+      Engine.setPaused(true);
+    }
+    updateTouchRoamUI(false, false);
+
+    excerptEl.textContent = logData.excerpt;
+    if (marginTitle) marginTitle.textContent = logData.marginTitle;
+    if (marginDetail) marginDetail.textContent = logData.marginDetail;
+    const alreadyFound = Boolean(state.clues && state.clues.library);
+    if (marginBox) marginBox.hidden = !alreadyFound;
+    if (revealBtn) revealBtn.hidden = alreadyFound;
+
+    modal.hidden = false;
+    if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
+  }
+
+  function closeLibraryLogModal() {
+    const modal = document.getElementById('library-log-modal');
+    if (modal) modal.hidden = true;
+    const Engine = window.HogwartsApp.Engine3D;
+    if (currentMode === '3d' && Engine && Engine.activeSceneName === 'library') {
+      Engine.setPaused(false);
+      updateTouchRoamUI(true, true);
+    }
+  }
+
+  function handleLibraryAction(action) {
+    const Engine = window.HogwartsApp.Engine3D;
+    const lib = Engine && Engine.scenes.library;
+    if (!lib) return;
+
+    if (action === 'exit_to_corridor') {
+      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playDoor();
+      returnToCorridorFromLibrary();
+      return;
+    }
+
+    if (action === 'read_library_log') {
+      openLibraryLogModal();
+      return;
+    }
+
+    if (action === 'inspect_bhutan_book') {
+      if (Engine.exitPointerLock) Engine.exitPointerLock();
+      const card = document.getElementById('corridor-inspect-card');
+      document.getElementById('inspect-card-title').textContent = '三楼楼梯厅 · 「不丹巨书」展柜';
+      document.getElementById('inspect-card-text').textContent = '玻璃展柜内陈列着重达百余磅的超大开本摄影集《Bhutan: A Visual Odyssey Across the Last Himalayan Kingdom》，是 Suzzallo 三楼宏伟楼梯厅的标志性馆藏。';
+      card.hidden = false;
+      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
+      return;
+    }
+
+    if (action === 'inspect_allen_desk') {
+      if (Engine.exitPointerLock) Engine.exitPointerLock();
+      const card = document.getElementById('corridor-inspect-card');
+      document.getElementById('inspect-card-title').textContent = 'Allen Library North · 导览台与渡鸦群';
+      document.getElementById('inspect-card-text').textContent = '前方为圆形咨询服务台、雪松木「知识之桌」与三座特藏展柜；抬头可见悬挂在白色通高挑空中的四十只深蓝渡鸦雕塑群，穿行其中可直通东侧采光拱廊与 Suzzallo 连廊。';
+      card.hidden = false;
+      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
+      return;
+    }
+
+    const trans = lib.performTransition && lib.performTransition(action);
+    if (trans) {
+      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playDoor();
+      const locEl = document.getElementById('hud3d-location-name');
+      if (locEl && trans.label) locEl.textContent = trans.label;
+      showToast('已进入：' + trans.label);
+    }
+  }
+
   function setPotionsCameraUI(mode) {
     const Engine = window.HogwartsApp.Engine3D;
     const pot = Engine && Engine.scenes.potions;
@@ -781,6 +913,8 @@
       show3DPotions(false);
     } else if (last3DScene === 'forest') {
       show3DForest();
+    } else if (last3DScene === 'library') {
+      show3DLibrary(false);
     } else {
       show3DCorridor();
     }
@@ -826,7 +960,7 @@
     const titleEl = document.getElementById('drawer-title');
     const bodyEl = document.getElementById('drawer-body');
 
-    const isBuilt3D = locId === 'potions' || locId === 'forbidden_forest';
+    const isBuilt3D = locId === 'potions' || locId === 'forbidden_forest' || locId === 'library';
     zoneTag.textContent = DATA.ZONES[loc.zone].label + ' · ' + loc.floorLabel;
     titleEl.textContent = loc.name;
     window.HogwartsApp.Experiences.renderLocationDetail(locId, bodyEl);
@@ -848,6 +982,16 @@
           show3DPotions(false);
         });
         actWrap.appendChild(btn3d);
+      } else if (actWrap && locId === 'library') {
+        const btnLib3d = document.createElement('button');
+        btnLib3d.type = 'button';
+        btnLib3d.className = 'brass-btn';
+        btnLib3d.textContent = '快速步入 3D 图书馆（Suzzallo & Allen）';
+        btnLib3d.addEventListener('click', function () {
+          closeDrawer();
+          show3DLibrary(false);
+        });
+        actWrap.appendChild(btnLib3d);
       } else if (actWrap && locId === 'forbidden_forest') {
         const btnForest3d = document.createElement('button');
         btnForest3d.type = 'button';
@@ -1131,6 +1275,7 @@
   function returnToLanding() {
     closeModal('settings-modal');
     closeModal('patrol-log-modal');
+    closeLibraryLogModal();
     closeDrawer();
     currentMode = 'landing';
     updateQuestTracker();
@@ -1226,7 +1371,32 @@
     }
     [['btn-cam-free', 'free'], ['btn-cam-dock', 'dock'], ['btn-cam-bridge', 'bridge'], ['btn-cam-gate', 'gate'], ['btn-cam-distant', 'distant']].forEach(function (pair) {
       const b = document.getElementById(pair[0]);
-      if (b) b.addEventListener('click', function () { jumpExteriorPreset(pair[1]); });
+      if (b) b.addEventListener('click', function () {
+        if (pair[1] === 'free' && window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.activeSceneName === 'library') {
+          window.HogwartsApp.Engine3D.setLibraryCameraPreset('free');
+          updateDevPanelReadout(true);
+          return;
+        }
+        jumpExteriorPreset(pair[1]);
+      });
+    });
+
+    function jumpLibraryPreset(preset) {
+      const Engine = window.HogwartsApp.Engine3D;
+      if (!Engine) return;
+      const apply = function () {
+        if (Engine.setLibraryCameraPreset) Engine.setLibraryCameraPreset(preset);
+        updateDevPanelReadout(true);
+      };
+      if (Engine.activeSceneName !== 'library') {
+        show3DLibrary(false).then(apply);
+      } else {
+        apply();
+      }
+    }
+    [['btn-cam-lib-facade', 'facade'], ['btn-cam-lib-rr', 'reading_room'], ['btn-cam-lib-desk', 'reading_desk'], ['btn-cam-lib-allen', 'allen_lobby']].forEach(function (pair) {
+      const b = document.getElementById(pair[0]);
+      if (b) b.addEventListener('click', function () { jumpLibraryPreset(pair[1]); });
     });
 
     // 手机端独立跳跃键
@@ -1241,7 +1411,7 @@
       });
     }
 
-    // 走廊、魔药教室、禁林共用情景互动按钮
+    // 走廊、魔药教室、禁林、图书馆共用情景互动按钮
     document.getElementById('btn-corridor-interact').addEventListener('click', function () {
       const Engine = window.HogwartsApp.Engine3D;
       if (!Engine) return;
@@ -1252,6 +1422,8 @@
         else if (act === 'talk_professor') handleTalkProfessor();
       } else if (Engine.activeSceneName === 'forest' && Engine.forestPrompt) {
         handleForestAction(Engine.forestPrompt.action);
+      } else if (Engine.activeSceneName === 'library' && Engine.libraryPrompt) {
+        handleLibraryAction(Engine.libraryPrompt.action);
       } else if (Engine.activeSceneName === 'corridor' && Engine.nearestInteractable) {
         Engine.triggerCorridorInteractable(Engine.nearestInteractable);
       }
@@ -1332,6 +1504,26 @@
       closeLogBtn.addEventListener('click', function () { closeModal('patrol-log-modal'); });
     }
 
+    // 图书馆《1987年旧巡查日志》弹层按钮
+    const libRevealBtn = document.getElementById('btn-library-reveal-margin');
+    if (libRevealBtn) {
+      libRevealBtn.addEventListener('click', function () {
+        const logData = window.HogwartsApp.DATA && window.HogwartsApp.DATA.LIBRARY_LOG;
+        const marginBox = document.getElementById('library-log-margin-box');
+        if (marginBox) marginBox.hidden = false;
+        libRevealBtn.hidden = true;
+        if (logData) {
+          const isNew = State.setClue('library', logData.clueText);
+          if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playChime();
+          pulseHandbook(isNew ? '已在 Suzzallo 三楼阅览室记录图书馆线索：1987年旧巡查日志！' : '已重温旧巡查日志页边暗记。');
+        }
+      });
+    }
+    const closeLibLogBtn = document.getElementById('btn-close-library-log');
+    if (closeLibLogBtn) {
+      closeLibLogBtn.addEventListener('click', closeLibraryLogModal);
+    }
+
     // 桌面端拖放药瓶到 3D 画布坩埚
     const mount = document.getElementById('three-mount');
     mount.addEventListener('dragover', function (e) { e.preventDefault(); });
@@ -1368,13 +1560,20 @@
 
     document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
     document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
-      btn.addEventListener('click', function () { closeModal(btn.getAttribute('data-close-modal')); });
+      btn.addEventListener('click', function () {
+        const target = btn.getAttribute('data-close-modal');
+        if (target === 'library-log-modal') closeLibraryLogModal();
+        else closeModal(target);
+      });
     });
-    ['handbook-modal', 'settings-modal', 'patrol-log-modal'].forEach(function (id) {
+    ['handbook-modal', 'settings-modal', 'patrol-log-modal', 'library-log-modal'].forEach(function (id) {
       const backdrop = document.getElementById(id);
       if (backdrop) {
         backdrop.addEventListener('click', function (e) {
-          if (e.target === backdrop) closeModal(id);
+          if (e.target === backdrop) {
+            if (id === 'library-log-modal') closeLibraryLogModal();
+            else closeModal(id);
+          }
         });
       }
     });
@@ -1468,7 +1667,8 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      if (!document.getElementById('patrol-log-modal').hidden) closeModal('patrol-log-modal');
+      if (!document.getElementById('library-log-modal').hidden) closeLibraryLogModal();
+      else if (!document.getElementById('patrol-log-modal').hidden) closeModal('patrol-log-modal');
       else if (!document.getElementById('handbook-modal').hidden) closeModal('handbook-modal');
       else if (!document.getElementById('settings-modal').hidden) closeModal('settings-modal');
       else if (!document.getElementById('corridor-inspect-card').hidden) document.getElementById('corridor-inspect-card').hidden = true;
@@ -1527,6 +1727,8 @@
         window.HogwartsApp.Sound.playDoor();
         if (action === 'enter_potions') {
           show3DPotions(false);
+        } else if (action === 'enter_library') {
+          show3DLibrary(false);
         } else if (action === 'enter_forest') {
           show3DForest();
         } else if (action === 'open_great_hall') {
@@ -1562,6 +1764,17 @@
         }
       },
       onForestAction: handleForestAction,
+      onLibraryPrompt: function (item) {
+        const wrap = document.getElementById('corridor-prompt-wrap');
+        const btn = document.getElementById('btn-corridor-interact');
+        if (item) {
+          wrap.hidden = false;
+          btn.textContent = item.label;
+        } else {
+          wrap.hidden = true;
+        }
+      },
+      onLibraryAction: handleLibraryAction,
       onProfessorLine: function (line, durationMs) {
         showProfessorSubtitle(line, durationMs || 4200, false);
       },

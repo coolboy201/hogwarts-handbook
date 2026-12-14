@@ -5,8 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>霍格沃茨入学手册 · 3D 新生夜游</title>
-  <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，联动羊皮纸地图、分院与禁林支线。" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，探索 Suzzallo 与 Allen 图书馆，联动羊皮纸地图、分院与禁林支线。" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <a href="#main-stage" class="skip-link">跳至主内容</a>
@@ -74,7 +74,7 @@
 
         <div class="direct-explore-row">
           <button type="button" id="btn-direct-explore" class="brass-btn direct-explore-btn">开始自由探索（跳过开场）</button>
-          <span class="direct-explore-sub">直接落地城堡码头 · 自由步行往返大门、走廊、魔药教室与禁林</span>
+          <span class="direct-explore-sub">直接落地城堡码头 · 自由步行往返大门、走廊、魔药教室、图书馆与禁林</span>
         </div>
 
         <div id="returning-banner" class="returning-banner" hidden>
@@ -151,6 +151,15 @@
           <button type="button" id="btn-cam-bridge" class="secondary-btn dev-mini-btn">2 石桥中景</button>
           <button type="button" id="btn-cam-gate" class="secondary-btn dev-mini-btn">3 城堡大门</button>
           <button type="button" id="btn-cam-distant" class="secondary-btn dev-mini-btn">4 黑湖远景</button>
+        </div>
+      </div>
+      <div class="dev-panel-section">
+        <span class="dev-label">图书馆检视机位（Suzzallo &amp; Allen）</span>
+        <div class="dev-preset-grid">
+          <button type="button" id="btn-cam-lib-facade" class="secondary-btn dev-mini-btn">1 正立面外景</button>
+          <button type="button" id="btn-cam-lib-rr" class="secondary-btn dev-mini-btn">2 阅览室长轴</button>
+          <button type="button" id="btn-cam-lib-desk" class="secondary-btn dev-mini-btn">3 桌边近景</button>
+          <button type="button" id="btn-cam-lib-allen" class="secondary-btn dev-mini-btn">4 Allen 大厅</button>
         </div>
       </div>
       <div class="dev-panel-section">
@@ -502,24 +511,49 @@
     </div>
   </div>
 
+  <!-- ================= 图书馆三楼阅览室：《1987年旧巡查日志》弹层 ================= -->
+  <div id="library-log-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="library-log-title" hidden>
+    <div class="modal-panel library-log-panel">
+      <div class="modal-header">
+        <h2 id="library-log-title">1987年旧巡查日志</h2>
+        <button type="button" class="close-btn" data-close-modal="library-log-modal" aria-label="关闭旧巡查日志">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="parchment-book">
+          <h4>Suzzallo 三楼阅览室 · 归档借阅册</h4>
+          <p id="library-log-excerpt"></p>
+          <button type="button" id="btn-library-reveal-margin" class="margin-mark-btn">轻触页边暗记 · 显露铅笔批注</button>
+          <div id="library-log-margin-box" class="library-margin-reveal" hidden>
+            <strong id="library-log-margin-title"></strong>
+            <p id="library-log-margin-detail"></p>
+          </div>
+        </div>
+        <div class="patrol-log-actions">
+          <button type="button" id="btn-close-library-log" class="secondary-btn">合上日志继续漫游</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Three.js（支持 GitHub Pages 与离线降级保护） -->
-  <script src="js/three/three.min.js?v=9"></script>
-  <script src="js/data.js?v=9"></script>
-  <script src="js/audio.js?v=9"></script>
-  <script src="js/scenes.js?v=9"></script>
-  <script src="js/map.js?v=9"></script>
-  <script src="js/experiences.js?v=9"></script>
-  <script src="js/three/professorConfig.js?v=9"></script>
-  <script src="js/three/glbLoader.js?v=9"></script>
-  <script src="js/three/assetLoader.js?v=9"></script>
-  <script src="js/three/portrait.js?v=9"></script><script src="js/three/models.js?v=9"></script>
-  <script src="js/three/sceneLake.js?v=9"></script>
-  <script src="js/three/sceneCorridor.js?v=9"></script>
-  <script src="js/three/scenePotions.js?v=9"></script>
-  <script src="js/three/sceneForest.js?v=9"></script>
-  <script src="js/three/engine.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/three/three.min.js?v=10"></script>
+  <script src="js/data.js?v=10"></script>
+  <script src="js/audio.js?v=10"></script>
+  <script src="js/scenes.js?v=10"></script>
+  <script src="js/map.js?v=10"></script>
+  <script src="js/experiences.js?v=10"></script>
+  <script src="js/three/professorConfig.js?v=10"></script>
+  <script src="js/three/glbLoader.js?v=10"></script>
+  <script src="js/three/assetLoader.js?v=10"></script>
+  <script src="js/three/portrait.js?v=10"></script><script src="js/three/models.js?v=10"></script>
+  <script src="js/three/sceneLake.js?v=10"></script>
+  <script src="js/three/sceneCorridor.js?v=10"></script>
+  <script src="js/three/scenePotions.js?v=10"></script>
+  <script src="js/three/sceneForest.js?v=10"></script>
+  <script src="js/three/sceneLibrary.js?v=10"></script>
+  <script src="js/three/engine.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

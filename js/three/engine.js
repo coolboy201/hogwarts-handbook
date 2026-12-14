@@ -66,7 +66,7 @@
     camera: null,
     canvasEl: null,
     envMap: null,
-    activeSceneName: null, // 'lake' | 'corridor' | 'potions' | 'forest'
+    activeSceneName: null, // 'lake' | 'corridor' | 'potions' | 'forest' | 'library'
     scenes: {},
     paused: false,
     quality: 'high', // 'low' | 'medium' | 'high' | 'ultra'
@@ -88,6 +88,7 @@
     nearestInteractable: null,
     potionsPrompt: null,
     forestPrompt: null,
+    libraryPrompt: null,
     corridorSnapshot: null,
     callbacks: {},
     lastRequestedScene: null,
@@ -143,7 +144,7 @@
 
     isInExploreMode() {
       if (this.paused) return false;
-      if (this.activeSceneName === 'corridor' || this.activeSceneName === 'forest') return true;
+      if (this.activeSceneName === 'corridor' || this.activeSceneName === 'forest' || this.activeSceneName === 'library') return true;
       if (this.activeSceneName === 'potions' && this.scenes.potions) {
         const st = this.scenes.potions.getBrewStatus();
         return this.scenes.potions.getCameraMode() === 'explore';
@@ -246,12 +247,14 @@
         this.scenes.potions.jump();
       } else if (this.activeSceneName === 'forest' && this.scenes.forest && this.scenes.forest.jump) {
         this.scenes.forest.jump();
+      } else if (this.activeSceneName === 'library' && this.scenes.library && this.scenes.library.jump) {
+        this.scenes.library.jump();
       }
     },
 
     setDevCollidersVisible(flag) {
       this.devCollidersVisible = Boolean(flag);
-      ['corridor', 'potions', 'forest'].forEach((k) => {
+      ['corridor', 'potions', 'forest', 'library'].forEach((k) => {
         if (this.scenes[k] && this.scenes[k].setColliderDebugVisible) {
           this.scenes[k].setColliderDebugVisible(this.devCollidersVisible);
         }
@@ -262,6 +265,13 @@
     setExteriorCameraPreset(presetName) {
       if (this.scenes.corridor && this.scenes.corridor.setCameraPreset) {
         return this.scenes.corridor.setCameraPreset(presetName);
+      }
+      return false;
+    },
+
+    setLibraryCameraPreset(presetName) {
+      if (this.scenes.library && this.scenes.library.setCameraPreset) {
+        return this.scenes.library.setCameraPreset(presetName);
       }
       return false;
     },
@@ -351,7 +361,8 @@
         lake: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass'],
         corridor: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass', 'portrait_corridor'],
         potions: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass', 'cauldron_runes'],
-        forest: ['wet_stone_albedo', 'aged_wood_bench', 'worn_brass']
+        forest: ['wet_stone_albedo', 'aged_wood_bench', 'worn_brass'],
+        library: ['worn_brass']
       };
 
       const self = this;
@@ -359,6 +370,8 @@
         this.activeSceneName = name;
         if (name === 'corridor' && this.corridorSnapshot) {
           this.scenes.corridor.restoreSnapshot(this.corridorSnapshot);
+        } else if (name === 'library' && this.scenes.library.resetEntryPosition) {
+          this.scenes.library.resetEntryPosition();
         }
         if (this.scenes[name].setColliderDebugVisible) {
           this.scenes[name].setColliderDebugVisible(this.devCollidersVisible);
@@ -367,13 +380,21 @@
         return Promise.resolve(true);
       }
 
-      this.showLoading(true, '正在加载 3D 场景材质与模型……', 12, false);
+      this.showLoading(true, name === 'library' ? '正在加载 UW Suzzallo & Allen 图书馆模型……' : '正在加载 3D 场景材质与模型……', 12, false);
       return window.HogwartsApp.AssetLoader.loadSceneAssets(THREE, assetMap[name] || [], function (done, total, label) {
-        const pct = total > 0 ? (done / total) * 100 : 100;
+        const pct = total > 0 ? (done / total) * (name === 'library' ? 25 : 100) : 100;
         self.showLoading(true, label + '（' + done + '/' + total + '）', pct, false);
       }).then(function (textures) {
         const isMobile = isTouchCapable();
         const opts = { isMobile: isMobile, quality: self.quality, envMap: self.envMap };
+        if (name === 'library') {
+          return window.HogwartsApp.SceneLibrary.createAsync(THREE, textures, opts, function (pct, msg) {
+            self.showLoading(true, msg || '正在加载图书馆模型……', pct, false);
+          }).then(function (libScene) {
+            self.scenes.library = libScene;
+            if (libScene && libScene.resetEntryPosition) libScene.resetEntryPosition();
+          });
+        }
         if (name === 'lake') {
           self.scenes.lake = window.HogwartsApp.SceneLake.create(THREE, textures, opts);
         } else if (name === 'corridor') {
@@ -385,6 +406,7 @@
         } else if (name === 'forest') {
           self.scenes.forest = window.HogwartsApp.SceneForest.create(THREE, textures, opts);
         }
+      }).then(function () {
         self.activeSceneName = name;
         if (self.scenes[name] && self.scenes[name].setColliderDebugVisible) {
           self.scenes[name].setColliderDebugVisible(self.devCollidersVisible);
@@ -420,6 +442,8 @@
         this.scenes.potions.adjustExploreLook(dyaw, dpitch);
       } else if (this.activeSceneName === 'forest' && this.scenes.forest) {
         this.scenes.forest.adjustLook(dyaw, dpitch);
+      } else if (this.activeSceneName === 'library' && this.scenes.library) {
+        this.scenes.library.adjustLook(dyaw, dpitch);
       }
     },
 
@@ -553,6 +577,11 @@
           return;
         }
 
+        if (e.code === 'KeyE' && self.activeSceneName === 'library' && self.libraryPrompt && self.callbacks.onLibraryAction) {
+          self.callbacks.onLibraryAction(self.libraryPrompt.action);
+          return;
+        }
+
         if (self.activeSceneName === 'potions' && self.scenes.potions) {
           const pot = self.scenes.potions;
           const st = pot.getBrewStatus();
@@ -656,6 +685,9 @@
       } else if (this.activeSceneName === 'forest' && this.scenes.forest) {
         const hits = raycaster.intersectObjects(this.scenes.forest.walkableMeshes, false);
         if (hits.length > 0) this.scenes.forest.setMoveTarget(hits[0].point);
+      } else if (this.activeSceneName === 'library' && this.scenes.library) {
+        const hits = raycaster.intersectObjects(this.scenes.library.walkableMeshes, false);
+        if (hits.length > 0) this.scenes.library.setMoveTarget(hits[0].point);
       } else if (this.activeSceneName === 'potions' && this.scenes.potions) {
         const pot = this.scenes.potions;
 
@@ -727,7 +759,8 @@
           lake: 0.94,
           corridor: 0.98,
           potions: 1.03,
-          forest: self.forestSubZone === 'cabin' ? 1.01 : 0.92
+          forest: self.forestSubZone === 'cabin' ? 1.01 : 0.92,
+          library: 0.96
         };
         const targetExp = (self.baseExposure || 1.45) * (expMultMap[self.activeSceneName] || 1.0);
         self.renderer.toneMappingExposure += (targetExp - self.renderer.toneMappingExposure) * Math.min(1, dt * 3.2);
@@ -779,6 +812,20 @@
           }
           if (self.callbacks.onForestPrompt) {
             self.callbacks.onForestPrompt(info.promptItem);
+          }
+          self.renderer.render(active.scene, self.camera);
+        } else if (self.activeSceneName === 'library') {
+          const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion, self.joyVec);
+          self.libraryPrompt = info.promptItem;
+          const lZoneKey = 'library_' + (info.zoneKey || 'main');
+          if (lZoneKey !== self.lastZoneKey) {
+            self.lastZoneKey = lZoneKey;
+            if (self.callbacks.onZoneThresholdChange) {
+              self.callbacks.onZoneThresholdChange(lZoneKey, info.zoneLabel || '图书馆 · Suzzallo & Allen', 'library');
+            }
+          }
+          if (self.callbacks.onLibraryPrompt) {
+            self.callbacks.onLibraryPrompt(info.promptItem);
           }
           self.renderer.render(active.scene, self.camera);
         }

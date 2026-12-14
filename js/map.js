@@ -355,7 +355,7 @@
 
       const zoneLocations = Object.values(DATA.LOCATIONS).filter((loc) => loc.zone === this.zone);
 
-      const BUILT_3D_IDS = { potions: true, forbidden_forest: true };
+      const BUILT_3D_IDS = { potions: true, forbidden_forest: true, library: true };
       const nodesHtml = zoneLocations.map((loc) => {
         const isCurrent = state.currentLocation === loc.id;
         const isVisited = state.visitedLocations.includes(loc.id);
