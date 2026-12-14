@@ -642,26 +642,11 @@
         }
       }
 
-      // 倒错处理：首次失误播放完整拍桌近景；同一轮重复犯错则教授留在原位给出针对当前步骤的提示
+      // 每次倒错都触发训斥，尊重减少动态效果设置
       wrongCountInRound += 1;
       spawnParticles('smoke');
       setLiquidReaction(4, 0x4b2a54, 0x7db348, 0x9d74b0, 14);
       if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPotionErr();
-
-      const stepHints = questData.stepHints || [];
-      const repeatHintOnly = wrongCountInRound > 1 && cb.forceFullScare !== true;
-      if (repeatHintOnly) {
-        const hintLine = stepHints[brewStep] || '看清楚配方板，再动手。';
-        resetBrewing();
-        return {
-          ok: false,
-          scareTriggered: false,
-          repeatHint: true,
-          step: 0,
-          professorLine: hintLine,
-          message: '坩埚冒出异常浓烟，本轮已重置。' + hintLine
-        };
-      }
 
       const reduced = Boolean(cb.reducedMotion) || cb.scareEnabled === false;
       scareState.active = true;
@@ -932,7 +917,7 @@
           if (distDoor < 1.35) {
             promptItem = { action: 'exit_corridor', label: '走出地窖门' };
           } else if (distProf < 2.25) {
-            promptItem = { action: 'talk_professor', label: '与魔药教授交谈' };
+            promptItem = { action: 'talk_professor', label: '与斯内普教授交谈' };
           } else if (distBench < 1.9) {
             promptItem = { action: 'enter_workbench', label: '靠近操作台配药' };
           }
@@ -1138,7 +1123,7 @@
           glbProbeState: glbProbeState,
           glbLoaded: glbLoaded,
           activeRig: 'procedural_sculpted_44x34_rig',
-          summary: '当前渲染：连续曲面雕塑教授骨架 (44×34 头部+22束长发+口型绑定) | GLB 探测(' + (cfg.modelUrl || '无') + ')：' + glbProbeState
+          summary: '当前渲染：连续曲面雕塑教授骨架 (64×48 头部+22束长发+口型绑定) | GLB 探测(' + (cfg.modelUrl || '无') + ')：' + glbProbeState
         };
       },
       setAmbientBoost: function (mult) {

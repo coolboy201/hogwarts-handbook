@@ -5,7 +5,7 @@
   window.HogwartsApp = window.HogwartsApp || {};
 
   const PROFESSOR_CONFIG = {
-    name: '魔药教授',
+    name: '斯内普教授',
     title: '地下教室主讲',
     modelUrl: './assets/models/professor.glb',
     placement: {

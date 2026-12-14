@@ -1033,8 +1033,8 @@
   }
 
   function buildSculptedHeadGeometry(THREE) {
-    // 提高细分密度（44x34），确保近景正面、45度与侧面脸型轮廓圆润自然
-    const geo = new THREE.SphereGeometry(0.126, 44, 34);
+    // 提高细分密度（64x48），确保近景正面、45度与侧面脸型轮廓圆润自然
+    const geo = new THREE.SphereGeometry(0.126, 64, 48);
     const pos = geo.attributes.position;
     if (pos && pos.array && pos.count) {
       for (let i = 0; i < pos.count; i++) {
@@ -1098,6 +1098,15 @@
           if (Math.abs(x) < 0.011 && y < -0.034 && y > -0.054) {
             z -= (1 - Math.abs(x) / 0.011) * 0.0045;
           }
+
+          // 下睑、法令纹和下唇下方的柔和凹陷。
+          const side = Math.abs(x);
+          const underEye = Math.hypot((side - 0.039) / 0.020, (y + 0.004) / 0.012);
+          const fold = Math.hypot((side - (0.020 - (y + 0.027) * 0.37)) / 0.006, (y + 0.046) / 0.026);
+          const chinCrease = Math.hypot(x / 0.027, (y + 0.087) / 0.010);
+          z -= 0.0025 * Math.exp(-underEye * underEye);
+          z -= 0.0032 * Math.exp(-fold * fold);
+          z -= 0.0035 * Math.exp(-chinCrease * chinCrease);
 
           // 微妙的真实左右面部不对称
           if (x > 0) y += 0.0016;
