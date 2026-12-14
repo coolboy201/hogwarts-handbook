@@ -2327,15 +2327,13 @@ body.has-webgl .landing-backdrop {
 /* ================= 《雾里的蓝光》支线目标条、跳跃键、巡林簿显影与高级画面设置 ================= */
 .quest-tracker-pill {
   position: fixed;
-  top: calc(64px + env(safe-area-inset-top, 0px));
+  top: calc(104px + env(safe-area-inset-top, 0px));
   left: calc(14px + env(safe-area-inset-left, 0px));
   z-index: 32;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(88vw, 420px);
-  padding: 6px 12px;
-  border-radius: 999px;
+  width: max-content;
+  max-width: min(360px, 88vw);
+  padding: 8px 10px;
+  border-radius: 12px;
   background: rgba(16, 23, 33, 0.84);
   border: 1px solid rgba(196, 158, 86, 0.48);
   color: #f3e8d2;
@@ -2571,8 +2569,75 @@ body.has-webgl .landing-backdrop {
   background: rgba(36, 55, 79, 0.95);
 }
 
-.quest-tracker-pill.is-collapsed .quest-objective-text {
-  display: none;
+.quest-tracker-header,
+.quest-destinations {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.quest-tracker-header .quest-badge {
+  margin-right: auto;
+}
+
+.quest-tracker-pill[data-quest="main"] .quest-badge {
+  color: #f4dc9b;
+  background: rgba(194, 140, 50, 0.22);
+  border-color: rgba(225, 185, 103, 0.53);
+}
+
+.quest-tracker-details {
+  margin-top: 7px;
+}
+
+.quest-objective-title {
+  display: block;
+  color: #f6e5bc;
+}
+
+.quest-objective-text {
+  margin: 2px 0 0;
+  line-height: 1.4;
+}
+
+.quest-bearing {
+  margin: 5px 0 0;
+  color: #f4dc9b;
+  font-variant-numeric: tabular-nums;
+}
+
+.quest-destinations:has(button:not([hidden])) {
+  margin-top: 6px;
+}
+
+.quest-tracker-pill .quest-collapse-btn {
+  margin-left: 0;
+  min-height: 24px;
+}
+
+.quest-tracker-pill .quest-collapse-btn:focus-visible {
+  outline: 2px solid #f3d18a;
+  outline-offset: 2px;
+}
+
+.map-chapter-guide {
+  margin: 8px 0 12px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--brass-300);
+  color: #f4dc9b;
+}
+
+@media (min-width: 761px) {
+  .hud-3d:has(.pointer-lock-resume-bar:not([hidden])) .quest-tracker-pill {
+    top: calc(157px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (pointer: coarse) {
+  .quest-tracker-pill .quest-collapse-btn {
+    min-height: 36px;
+  }
 }
 
 .pointer-lock-resume-bar {

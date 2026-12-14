@@ -355,12 +355,14 @@
 
       const zoneLocations = Object.values(DATA.LOCATIONS).filter((loc) => loc.zone === this.zone);
 
+      const chapterDestinations = app.getChapterObjective().destinations;
       const BUILT_3D_IDS = { potions: true, forbidden_forest: true, library: true };
       const nodesHtml = zoneLocations.map((loc) => {
         const isCurrent = state.currentLocation === loc.id;
         const isVisited = state.visitedLocations.includes(loc.id);
         const isSelected = this.selectedLocationId === loc.id;
         const isBuilt3D = Boolean(BUILT_3D_IDS[loc.id]);
+        const isChapterTarget = chapterDestinations.includes(loc.id);
 
         const classes = ['map-node'];
         if (isCurrent) classes.push('is-current');
@@ -374,6 +376,11 @@
           statusText = '2D 手册区（3D 待建）· ' + statusText;
         }
 
+        if (isChapterTarget) statusText += ' · 主线目的地';
+        const chapterMark = isChapterTarget
+          ? `<text x="${loc.coords.x - 19}" y="${loc.coords.y - 15}" text-anchor="end"
+                 font-size="12" fill="#6a3d13" font-weight="700" aria-hidden="true">◆ 主线</text>`
+          : '';
         const badge = isCurrent
           ? `<g transform="translate(${loc.coords.x}, ${loc.coords.y - 34})">
                <rect x="-36" y="-12" width="72" height="20" rx="10" fill="#8e2323" stroke="#f0d59c" stroke-width="1.2" />
@@ -402,6 +409,7 @@
             <circle class="node-core" cx="${loc.coords.x}" cy="${loc.coords.y}" r="9" fill="#7c6240" />
             ${badge}
             ${builtMark}
+            ${chapterMark}
             ${houseMark}
             <g transform="translate(${loc.coords.x}, ${loc.coords.y + 30})">
               <rect x="-54" y="-11" width="108" height="22" rx="4" fill="rgba(245,234,211,0.9)" stroke="rgba(108,82,46,0.45)" stroke-width="1" />

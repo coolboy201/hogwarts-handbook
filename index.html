@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>霍格沃茨入学手册 · 3D 新生夜游</title>
   <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，探索 Suzzallo 与 Allen 图书馆并体验第一章《闭馆前的最后一页》，联动羊皮纸地图、分院与禁林支线。" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body>
   <a href="#main-stage" class="skip-link">跳至主内容</a>
@@ -180,12 +180,24 @@
       <button type="button" id="btn-dismiss-touch-hint" class="touch-hint-close" aria-label="关闭操作提示">知道了</button>
     </div>
 
-    <!-- 可选支线《雾里的蓝光》可折叠追踪条 -->
-    <div id="quest-tracker-pill" class="quest-tracker-pill" hidden aria-live="polite" data-collapsed="false">
-      <span class="quest-badge">可选支线 · 雾里的蓝光</span>
-      <span id="quest-objective-text" class="quest-objective-text">自由探索中 · 随时可前往魔药教室或林中小屋</span>
-      <button type="button" id="btn-toggle-quest-tracker" class="quest-collapse-btn" aria-expanded="true" title="折叠或展开支线提示">收起</button>
-    </div>
+    <aside id="quest-tracker-pill" class="quest-tracker-pill" aria-label="任务引导" hidden>
+      <div class="quest-tracker-header">
+        <span id="quest-tracker-name" class="quest-badge">主线 · 闭馆前的最后一页</span>
+        <button type="button" id="btn-switch-quest" class="quest-collapse-btn">看支线</button>
+        <button type="button" id="btn-toggle-quest-tracker" class="quest-collapse-btn" aria-expanded="true" aria-controls="quest-tracker-details">收起</button>
+      </div>
+      <div id="quest-tracker-details" class="quest-tracker-details">
+        <div aria-live="polite">
+          <strong id="quest-objective-title" class="quest-objective-title"></strong>
+          <p id="quest-objective-text" class="quest-objective-text"></p>
+        </div>
+        <p id="quest-bearing" class="quest-bearing" hidden></p>
+        <div id="quest-destinations" class="quest-destinations">
+          <button type="button" class="quest-collapse-btn" hidden></button>
+          <button type="button" class="quest-collapse-btn" hidden></button>
+        </div>
+      </div>
+    </aside>
 
     <!-- 手机端左下角虚拟摇杆（独立触摸追踪，不与右侧转向冲突） -->
     <div id="touch-joystick-zone" class="touch-joystick-zone" hidden aria-label="移动虚拟摇杆">
@@ -561,7 +573,7 @@
   <script src="js/data.js?v=10"></script>
   <script src="js/audio.js?v=10"></script>
   <script src="js/scenes.js?v=10"></script>
-  <script src="js/map.js?v=10"></script>
+  <script src="js/map.js?v=15"></script>
   <script src="js/experiences.js?v=10"></script>
   <script src="js/three/professorConfig.js?v=10"></script>
   <script src="js/three/glbLoader.js?v=10"></script>
@@ -573,6 +585,6 @@
   <script src="js/three/sceneForest.js?v=10"></script>
   <script src="js/three/sceneLibrary.js?v=12"></script>
   <script src="js/three/engine.js?v=12"></script>
-  <script src="js/app.js?v=13"></script>
+  <script src="js/app.js?v=15"></script>
 </body>
 </html>

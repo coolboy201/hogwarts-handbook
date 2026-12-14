@@ -154,6 +154,7 @@
     updateChapter1(patch) {
       state.chapter1 = { ...state.chapter1, ...(patch || {}) };
       saveState();
+      updateQuestTracker();
       return state.chapter1;
     },
     updateGraphics(patch) {
@@ -213,7 +214,85 @@
   window.HogwartsApp.pulseHandbook = pulseHandbook;
   window.HogwartsApp.showToast = showToast;
 
-  /* ---------------- 《雾里的蓝光》任务追踪条 ---------------- */
+  /* ---------------- 主线与支线任务追踪 ---------------- */
+  function getChapterObjective() {
+    const ch = state.chapter1;
+    if (ch.completed || ch.choice) {
+      const recipient = ch.choice === 'aileen' ? '艾琳' : ch.choice === 'will' ? '维尔' : null;
+      return {
+        title: '第一章完成',
+        hint: recipient ? '拓印已交给' + recipient + '。打开手册可回顾你的选择。' : '打开手册可回顾已收集的线索。',
+        destinations: []
+      };
+    }
+    if (ch.hasRubbing) return {
+      title: '决定把拓印交给谁',
+      hint: '艾琳在禁林石碑旁，维尔在 Allen 一楼的圆形咨询台。选择其中一人交付。',
+      destinations: ['forbidden_forest', 'library'],
+      libraryArea: 'allen',
+      interaction: 'talk_will_allen'
+    };
+    if (ch.bookFound) return {
+      title: '拓印林缘石碑',
+      hint: '从禁林入口沿灯火走，留意小径左侧那块发蓝光的石碑。走近后查看背面的刻字。',
+      destinations: ['forbidden_forest']
+    };
+    if (ch.catalogNoteRead) return {
+      title: '找到缺页旧书',
+      hint: '回 Suzzallo 三楼阅览室，沿长桌走到尽头，查看靠窗书架上的深红色旧书。',
+      destinations: ['library'],
+      libraryArea: 'reading',
+      interaction: 'inspect_missing_book',
+      inLibrary: '沿长桌走到尽头，查看靠窗书架上的深红色旧书，再翻看封底。'
+    };
+    if (ch.loanRegisterRead) return {
+      title: '查看 Allen 的旧目录柜',
+      hint: '从 Suzzallo 一楼楼梯厅穿过连廊，到 Allen 一楼找抽屉半开的深色木柜。',
+      destinations: ['library'],
+      libraryArea: 'allen',
+      interaction: 'inspect_catalog_cabinet',
+      inLibrary: '找靠西侧墙边的深色旧目录柜，查看半拉开的抽屉。'
+    };
+    if (ch.labNoteSeen || ch.savedSeatRead || ch.aileenWalked) return {
+      title: '查阅抄写室的借阅册',
+      hint: '前往 Suzzallo 三楼阅览室，找西侧墙边透出暖光的抄写室，翻看桌上的借阅册。',
+      destinations: ['library'],
+      libraryArea: 'reading',
+      interaction: 'read_loan_register',
+      inLibrary: '沿阅览室西侧走，找透出暖光的抄写室。借阅册摊开在门口的旧桌上。'
+    };
+    return {
+      title: '查看魔药教室的旧实验单',
+      hint: '去地下一层魔药教室，在操作台调制显影药水。留意桌角的旧实验单。',
+      destinations: ['potions']
+    };
+  }
+
+  window.HogwartsApp.getChapterObjective = getChapterObjective;
+
+  function getChapterRouteHint(objective) {
+    if (last3DScene !== 'library' || !objective.libraryArea) return objective.hint;
+    const zone = window.HogwartsApp.Engine3D.lastZoneKey;
+    if (objective.libraryArea === 'allen') {
+      if (zone === 'library_allen_lobby') return objective.inLibrary ||
+        '维尔在圆形咨询台旁。走近交谈，即可决定是否把拓印交给他。';
+      if (zone === 'library_allen_arcade') return '沿拱廊找到 Allen 大厅的玻璃双门。';
+      if (zone === 'library_suzzallo_hall_lower') return '穿过一楼楼梯厅，到远端走连廊前往 Allen。';
+      if (zone === 'library_suzzallo_rr') return '从阅览室的橡木双门回到楼梯厅，再下到一楼去 Allen。';
+      if (zone === 'library_suzzallo_hall_upper' || zone === 'library_suzzallo_hall_stairs') {
+        return '沿折返楼梯下到一楼，再穿过楼梯厅远端的连廊。';
+      }
+      return '走上广场石阶，进 Suzzallo 正门，再从一楼楼梯厅远端的连廊去 Allen。';
+    }
+    if (zone === 'library_suzzallo_rr') return objective.inLibrary;
+    if (zone === 'library_allen_lobby') return '从 Allen 大厅西侧连廊返回 Suzzallo，再上三楼。';
+    if (zone === 'library_allen_arcade') return '进入 Allen 大厅，从西侧连廊返回 Suzzallo，再上三楼。';
+    if (zone === 'library_suzzallo_hall_upper') return '靠近三楼的橡木双门，打开门进入阅览室。';
+    if (zone === 'library_suzzallo_hall_stairs') return '从折返平台走任一侧楼梯上三楼，找阅览室的橡木双门。';
+    if (zone === 'library_suzzallo_hall_lower') return '走中央大楼梯上折返平台，再走任一侧楼梯上三楼。';
+    return '走上 Red Square 的石阶，从 Suzzallo 正门进入楼梯厅，再上三楼。';
+  }
+
   function getCurrentQuestObjective() {
     const Q = window.HogwartsApp.DATA.MIST_QUEST_DATA.objectives;
     const mq = state.mistQuest;
@@ -274,26 +353,71 @@
     }
   }
 
-  let lastQuestObjectiveText = '';
+  let trackedQuest = 'main';
+  let lastBearingCheck = 0;
+
+  function updateGuideBearing() {
+    const engine = window.HogwartsApp.Engine3D;
+    const objective = getChapterObjective();
+    const zone = objective.libraryArea === 'reading' ? 'library_suzzallo_rr' : 'library_allen_lobby';
+    const library = engine?.activeSceneName === 'library' ? engine.scenes.library : null;
+    const target = trackedQuest === 'main' && objective.interaction && engine?.lastZoneKey === zone
+      ? library?.interactables.find(item => item.action === objective.interaction)
+      : null;
+    const el = document.getElementById('quest-bearing');
+    el.hidden = !target;
+    if (!target) return;
+
+    const player = library.player;
+    const dx = target.pos.x - player.pos.x;
+    const dz = target.pos.z - player.pos.z;
+    const delta = Math.atan2(-dx, -dz) - player.yaw;
+    const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const distance = Math.hypot(dx, dz);
+    let direction = '前方';
+    if (Math.abs(angle) > Math.PI * 0.78) direction = '身后';
+    else if (Math.abs(angle) > Math.PI / 8) direction = angle > 0 ? '左侧' : '右侧';
+
+    const message = distance <= target.radius && engine.libraryPrompt?.action === target.action
+      ? '已到目标附近 · 可互动'
+      : direction + ' · 约 ' + Math.max(1, Math.round(distance)) + ' 米';
+    if (el.textContent !== message) el.textContent = message;
+  }
+
   function updateQuestTracker() {
     const pill = document.getElementById('quest-tracker-pill');
-    const txt = document.getElementById('quest-objective-text');
-    if (!pill || !txt) return;
-    if (currentMode !== '3d') {
-      pill.hidden = true;
-      return;
+    if (!pill) return;
+    pill.hidden = currentMode !== '3d';
+    if (pill.hidden) return;
+
+    const chapter = getChapterObjective();
+    const main = trackedQuest === 'main';
+    const badge = document.getElementById('quest-tracker-name');
+    const title = document.getElementById('quest-objective-title');
+    const text = document.getElementById('quest-objective-text');
+    const mapButtons = document.querySelectorAll('#quest-destinations button');
+    const objectiveTitle = main ? chapter.title : '';
+    const objectiveText = main ? getChapterRouteHint(chapter) : getCurrentQuestObjective();
+
+    pill.dataset.quest = trackedQuest;
+    badge.textContent = main ? '主线 · 闭馆前的最后一页' : '支线 · 雾里的蓝光';
+    document.getElementById('btn-switch-quest').textContent = main ? '看支线' : '看主线';
+    const changed = title.textContent !== objectiveTitle || text.textContent !== objectiveText;
+    if (changed) {
+      title.textContent = objectiveTitle;
+      title.hidden = !objectiveTitle;
+      text.textContent = objectiveText;
+      pill.classList.remove('is-updated');
+      void pill.offsetWidth;
+      pill.classList.add('is-updated');
     }
-    pill.hidden = false;
-    const nextText = getCurrentQuestObjective();
-    if (nextText !== lastQuestObjectiveText) {
-      txt.textContent = nextText;
-      if (lastQuestObjectiveText) {
-        pill.classList.remove('is-updated');
-        void pill.offsetWidth;
-        pill.classList.add('is-updated');
-      }
-      lastQuestObjectiveText = nextText;
-    }
+    mapButtons.forEach(function (button, index) {
+      const destination = main ? chapter.destinations[index] : null;
+      button.hidden = !destination;
+      button.dataset.destination = destination || '';
+      if (destination) button.textContent = '地图 · ' + window.HogwartsApp.DATA.LOCATIONS[destination].name;
+    });
+    updateGuideBearing();
   }
 
   /* ---------------- 3D 场景流程控制 ---------------- */
@@ -452,7 +576,7 @@
     });
   }
 
-  function show3DLibrary(requestLock) {
+  function show3DLibrary(requestLock, resumePosition) {
     const Engine = window.HogwartsApp.Engine3D;
     if (!Engine || !Engine.isAvailable()) {
       openMapView('library');
@@ -475,12 +599,17 @@
     document.getElementById('potions-recipe-panel').hidden = true;
     document.getElementById('corridor-inspect-card').hidden = true;
     document.getElementById('corridor-prompt-wrap').hidden = true;
-    document.getElementById('hud3d-location-name').textContent = 'Red Square · Suzzallo 正立面';
+    const resume = resumePosition && Engine.activeSceneName === 'library';
+    if (!resume) {
+      document.getElementById('hud3d-location-name').textContent = 'Red Square · Suzzallo 正立面';
+      Engine.lastZoneKey = null;
+    }
     updateTouchRoamUI(true, true);
     updateQuestTracker();
 
     Engine.setPaused(false);
-    return Engine.loadScene('library').then(function (ok) {
+    const ready = resume ? Promise.resolve(true) : Engine.loadScene('library');
+    return ready.then(function (ok) {
       if (ok && requestLock && Engine.requestPointerLock) {
         Engine.requestPointerLock();
       }
@@ -1201,7 +1330,7 @@
     } else if (last3DScene === 'forest') {
       show3DForest();
     } else if (last3DScene === 'library') {
-      show3DLibrary(false);
+      show3DLibrary(false, true);
     } else {
       show3DCorridor();
     }
@@ -1256,6 +1385,14 @@
     badge.className = 'map-open-badge ' + (isBuilt3D ? 'is-3d' : 'is-2d');
     badge.textContent = isBuilt3D ? '✓ 3D 实景已开放 · 可直接传送或步行抵达' : '2D 羊皮纸区域（3D 场景待建）';
     bodyEl.insertBefore(badge, bodyEl.firstChild);
+
+    const chapterObjective = getChapterObjective();
+    if (chapterObjective.destinations.includes(locId)) {
+      const guide = document.createElement('p');
+      guide.className = 'map-chapter-guide';
+      guide.textContent = '主线 · ' + chapterObjective.title + '。' + chapterObjective.hint;
+      badge.after(guide);
+    }
 
     if (window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.isAvailable()) {
       const actWrap = bodyEl.querySelector('.detail-primary-actions');
@@ -1638,11 +1775,22 @@
         const pill = document.getElementById('quest-tracker-pill');
         if (!pill) return;
         const collapsed = pill.classList.toggle('is-collapsed');
-        pill.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+        document.getElementById('quest-tracker-details').hidden = collapsed;
         toggleQuestBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
         toggleQuestBtn.textContent = collapsed ? '展开' : '收起';
       });
     }
+
+    document.getElementById('btn-switch-quest').addEventListener('click', function () {
+      trackedQuest = trackedQuest === 'main' ? 'side' : 'main';
+      updateQuestTracker();
+    });
+    document.querySelectorAll('#quest-destinations button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const destination = button.dataset.destination;
+        if (destination) openMapView(destination);
+      });
+    });
 
     const devToggleBtn = document.getElementById('hud-dev-toggle');
     if (devToggleBtn) { devToggleBtn.addEventListener('click', function () { setDevModeOpen(!devPanelOpen); }); }
@@ -1996,6 +2144,11 @@
       },
       onDevTick: function () {
         updateDevPanelReadout(false);
+        const now = performance.now();
+        if (currentMode === '3d' && last3DScene === 'library' && now - lastBearingCheck >= 220) {
+          lastBearingCheck = now;
+          updateGuideBearing();
+        }
       },
       onZoneThresholdChange: function (zoneKey, zoneLabel, mapLocationId) {
         const locEl = document.getElementById('hud3d-location-name');
@@ -2003,6 +2156,7 @@
         if (mapLocationId && window.HogwartsApp.DATA && window.HogwartsApp.DATA.LOCATIONS[mapLocationId]) {
           State.setLocation(mapLocationId);
         }
+        updateQuestTracker();
       },
       onCorridorPrompt: function (item, bubbleProx) {
         const wrap = document.getElementById('corridor-prompt-wrap');
