@@ -601,7 +601,7 @@
         id: 'great_hall_door',
         pos: new THREE.Vector3(0, 2.0, -7.2),
         radius: 2.8,
-        label: '推开大礼堂正门（分院）',
+        label: '推开大礼堂正门 · 进入 3D 大礼堂（E）',
         type: 'action',
         action: 'open_great_hall'
       },
@@ -877,7 +877,17 @@
       player.velY = 0;
       player.moveTarget = null;
       targetRing.material.opacity = 0;
-      if (source === 'library') {
+      if (source === 'great_hall') {
+        // 落点位于大礼堂门(0,2,-7.2)外 3.15m 的室内主走廊地面(y=0.8)，距图书馆门(2.5,2,-4.8) 2.61m，均大于触发半径
+        player.pos.set(0, 0.8, -4.05);
+        player.yaw = Math.PI;
+        player.pitch = 0.02;
+        grandGateOpen = true;
+        grandGateProgress = 1;
+        if (arch.userData && arch.userData.setGateOpenProgress) {
+          arch.userData.setGateOpenProgress(1);
+        }
+      } else if (source === 'library') {
         // 返回走廊中轴安全点（距图书馆门 2.85m > 2.5m 触发半径），面向西侧走廊，不会落地即重复触发进门
         player.pos.set(-0.35, 0.8, -4.8);
         player.yaw = Math.PI / 2;

@@ -27,6 +27,16 @@
     };
   }
 
+  function createDefaultQuest13() {
+    return {
+      stage: 0, // 0..8
+      choice: null, // 'reveal' | 'keep'
+      hasCandleSpell: false,
+      owlLetterRead: false,
+      collectedItems: []
+    };
+  }
+
   function createDefaultChapter1() {
     return {
       labNoteSeen: false,
@@ -59,6 +69,7 @@
       forestDiscovery: '',
       mistQuest: createDefaultMistQuest(),
       chapter1: createDefaultChapter1(),
+      quest13: createDefaultQuest13(),
       graphics: createDefaultGraphics(),
       soundEnabled: false,
       reducedMotion: 'system',
@@ -86,6 +97,7 @@
         observationNotes: { ...(parsed.observationNotes || {}) },
         mistQuest: { ...createDefaultMistQuest(), ...(parsed.mistQuest || {}) },
         chapter1: { ...createDefaultChapter1(), ...(parsed.chapter1 || {}) },
+        quest13: { ...createDefaultQuest13(), ...(parsed.quest13 || {}), collectedItems: Array.isArray(parsed.quest13 && parsed.quest13.collectedItems) ? parsed.quest13.collectedItems : [] },
         graphics: { ...createDefaultGraphics(), ...(parsed.graphics || {}) },
         visitedLocations: Array.isArray(parsed.visitedLocations) && parsed.visitedLocations.length
           ? parsed.visitedLocations
@@ -107,6 +119,13 @@
 
   const State = {
     get() { return state; },
+    update(mutator) {
+      if (typeof mutator === 'function') {
+        mutator(state);
+        saveState();
+      }
+      return state;
+    },
     markEntered() { state.hasEnteredSchool = true; saveState(); },
     setLocation(locId) {
       state.currentLocation = locId;
@@ -315,11 +334,18 @@
     const diag = Engine.getDevDiagnostics();
     const profEl = document.getElementById('dev-prof-status');
     const camEl = document.getElementById('dev-cam-status');
+    const perfEl = document.getElementById('dev-perf-status');
     if (profEl) {
       profEl.textContent = diag.professor ? diag.professor.summary : '待进入魔药教室检测（默认使用 65×74 连续曲面雕塑教授骨架）';
     }
     if (camEl) {
       camEl.textContent = diag.cameraText;
+    }
+    if (perfEl) {
+      const fpsVal = typeof diag.fps === 'number' && isFinite(diag.fps) ? diag.fps : 0;
+      const dcVal = typeof diag.drawCalls === 'number' ? diag.drawCalls : 0;
+      const triVal = typeof diag.triangles === 'number' ? diag.triangles : 0;
+      perfEl.textContent = 'FPS: ' + fpsVal + ' | DC: ' + dcVal + ' | Tri: ' + triVal.toLocaleString();
     }
   }
 
@@ -396,12 +422,17 @@
     const title = document.getElementById('quest-objective-title');
     const text = document.getElementById('quest-objective-text');
     const mapButtons = document.querySelectorAll('#quest-destinations button');
-    const objectiveTitle = main ? chapter.title : '';
-    const objectiveText = main ? getChapterRouteHint(chapter) : getCurrentQuestObjective();
+    const q13Mode = trackedQuest === 'quest13';
+    const Q13 = window.HogwartsApp.DATA && window.HogwartsApp.DATA.QUEST_13_DATA;
+    const q13State = State.get().quest13 || { stage: 0 };
+    const objectiveTitle = main ? chapter.title : (q13Mode ? '大礼堂支线（步骤 ' + Math.min(8, q13State.stage) + '/8）' : '');
+    const objectiveText = main
+      ? getChapterRouteHint(chapter)
+      : (q13Mode && Q13 ? (Q13.stages[Math.min(Q13.stages.length - 1, q13State.stage)] || Q13.stages[0]) : getCurrentQuestObjective());
 
     pill.dataset.quest = trackedQuest;
-    badge.textContent = main ? '主线 · 闭馆前的最后一页' : '支线 · 雾里的蓝光';
-    document.getElementById('btn-switch-quest').textContent = main ? '看支线' : '看主线';
+    badge.textContent = main ? '主线 · 闭馆前的最后一页' : (q13Mode ? '支线 · 第十三根熄灭的蜡烛' : '支线 · 雾里的蓝光');
+    document.getElementById('btn-switch-quest').textContent = main ? '大礼堂支线' : (q13Mode ? '禁林支线' : '回主线');
     const changed = title.textContent !== objectiveTitle || text.textContent !== objectiveText;
     if (changed) {
       title.textContent = objectiveTitle;
@@ -576,6 +607,338 @@
     });
   }
 
+  function syncGreatHallState(ghScene) {
+    if (!ghScene) return;
+    const q13 = State.get().quest13 || createDefaultQuest13();
+    if (q13.choice === 'reveal') {
+      ghScene.setThirteenthState('silver_reveal');
+      ghScene.setQuestAurora(true);
+    } else if (q13.choice === 'keep') {
+      ghScene.setThirteenthState('warm_restored');
+      ghScene.setQuestAurora(true);
+    } else {
+      ghScene.setThirteenthState('anomalous');
+      ghScene.setQuestAurora(false);
+    }
+    if (Array.isArray(q13.collectedItems) && ghScene.interactions) {
+      q13.collectedItems.forEach(function (id) { ghScene.interactions.markCollected(id); });
+    }
+  }
+
+  function show3DGreatHall(requestLock) {
+    const Engine = window.HogwartsApp.Engine3D;
+    if (!Engine || !Engine.isAvailable()) {
+      openMapView('great_hall');
+      return Promise.resolve(false);
+    }
+    Engine.cancelPotionsScare();
+    hideProfessorSubtitle();
+    currentMode = '3d';
+    last3DScene = 'great_hall';
+    State.markEntered();
+    State.setLocation('great_hall');
+
+    document.getElementById('landing-screen').hidden = true;
+    document.getElementById('crossing-hud').hidden = true;
+    document.getElementById('app-shell').hidden = true;
+    document.getElementById('hud-3d').hidden = false;
+    document.getElementById('corridor-controls-hint').hidden = false;
+    document.getElementById('bubble-audio-hint').hidden = true;
+    document.getElementById('potions-3d-hud').hidden = true;
+    document.getElementById('potions-explore-bar').hidden = true;
+    document.getElementById('potions-recipe-panel').hidden = true;
+    document.getElementById('corridor-prompt-wrap').hidden = true;
+    document.getElementById('corridor-inspect-card').hidden = true;
+    document.getElementById('hud3d-location-name').textContent = '大礼堂 · 橡木主入口';
+    updateTouchRoamUI(true, true);
+    updateQuestTracker();
+
+    Engine.setPaused(false);
+    return Engine.loadScene('great_hall').then(function (ok) {
+      if (ok && Engine.scenes.great_hall) {
+        Engine.scenes.great_hall.resetEntryPosition();
+        syncGreatHallState(Engine.scenes.great_hall);
+        if (requestLock && !Engine.isTouchCapable()) Engine.requestPointerLock();
+      }
+      return ok;
+    });
+  }
+
+  function returnToCorridorFromGreatHall() {
+    const Engine = window.HogwartsApp.Engine3D;
+    show3DCorridor(false).then(function (ok) {
+      if (ok && Engine && Engine.scenes.corridor && Engine.scenes.corridor.setReturnPoint) {
+        Engine.scenes.corridor.setReturnPoint('great_hall');
+        State.setLocation('corridor');
+        const locEl = document.getElementById('hud3d-location-name');
+        if (locEl) locEl.textContent = '城堡主走廊 · 大礼堂门外';
+      }
+    });
+  }
+
+  function advanceQuest13(minStage, patch) {
+    State.update(function (s) {
+      if (!s.quest13) s.quest13 = createDefaultQuest13();
+      if (typeof minStage === 'number' && s.quest13.stage < minStage) s.quest13.stage = minStage;
+      if (patch) Object.assign(s.quest13, patch);
+    });
+    updateQuestTracker();
+  }
+
+  function handleGreatHallAction(item) {
+    if (!item) return;
+    const Engine = window.HogwartsApp.Engine3D;
+    const gh = Engine && Engine.scenes.great_hall;
+    const Q13 = window.HogwartsApp.DATA && window.HogwartsApp.DATA.QUEST_13_DATA;
+    if (!gh) return;
+
+    const act = item.action;
+    if (act === 'gh_door_or_exit') {
+      if (!gh.isMainDoorOpen()) {
+        gh.setMainDoorOpen(true);
+        if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playGrandGate();
+        showToast('厚重的橡木大门缓缓向内敞开，再次按 E 即可步回城堡走廊。');
+      } else {
+        if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playGrandGate();
+        returnToCorridorFromGreatHall();
+      }
+      return;
+    }
+
+    if (act === 'gh_sit_bench') {
+      gh.sitOnBench(item.payload);
+      showToast('已在' + (item.payload && item.payload.house ? item.payload.house : '学院长桌') + '落座，可自由环顾大礼堂（按 E 或移动键起身）。');
+      return;
+    }
+
+    if (act === 'gh_stand_up') {
+      gh.standUpFromBench();
+      showToast('已起身离开长凳。');
+      return;
+    }
+
+    if (act === 'gh_summon_feast') {
+      gh.interactions.triggerFeastSummon(item.payload);
+      showToast('金色星屑在银盘上闪耀，热气腾腾的魔法宴会佳肴凭空浮现！');
+      return;
+    }
+
+    if (act === 'gh_toggle_candelabra') {
+      const lit = gh.interactions.toggleCandelabra(item.payload);
+      showToast(lit ? '魔杖轻点，黄铜烛台重新燃起暖金色火焰。' : '微风拂过，烛台火焰应声熄灭。');
+      return;
+    }
+
+    if (act === 'gh_inspect_banner' && item.payload) {
+      openChapter1Modal({
+        title: item.payload.name + ' · 学院纹章旗帜',
+        subtitle: '大礼堂学院历史',
+        html: '<p>' + item.payload.motto + '</p><p style="margin-top:8px;">长桌上方悬挂的织锦旗帜已历经数百年烛火熏染，金线与徽记仍在微光中隐隐生辉。</p>',
+        buttons: [{ label: '继续探索大礼堂', primary: true, onClick: closeChapter1Modal }]
+      });
+      return;
+    }
+
+    if (act === 'gh_inspect_lectern' && Q13) {
+      openChapter1Modal({
+        title: Q13.lecternNotice.title,
+        subtitle: '大礼堂 · 教师席高台',
+        html: Q13.lecternNotice.body.map(function (p) { return '<p style="margin-bottom:8px;">' + p + '</p>'; }).join(''),
+        buttons: [{ label: '合上公告', primary: true, onClick: closeChapter1Modal }]
+      });
+      return;
+    }
+
+    if (act === 'gh_read_owl_letter' && Q13) {
+      advanceQuest13(1, { owlLetterRead: true });
+      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
+      openChapter1Modal({
+        title: Q13.owlLetter.title,
+        subtitle: '猫头鹰送信 · 支线线索',
+        html: Q13.owlLetter.body.map(function (p) { return '<p style="margin-bottom:8px;">' + p + '</p>'; }).join(''),
+        buttons: [{ label: '收好信件', primary: true, onClick: closeChapter1Modal }]
+      });
+      return;
+    }
+
+    if (act === 'gh_collect_item' && item.payload) {
+      const col = item.payload;
+      gh.interactions.markCollected(col.id);
+      if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+      State.update(function (s) {
+        if (!s.quest13) s.quest13 = createDefaultQuest13();
+        if (!s.quest13.collectedItems.includes(col.id)) s.quest13.collectedItems.push(col.id);
+      });
+      pulseHandbook('收集隐藏物品：' + col.title);
+      openChapter1Modal({
+        title: col.title,
+        subtitle: '大礼堂隐藏收集品',
+        html: '<p>' + col.text + '</p>',
+        buttons: [{ label: '收入入学手册', primary: true, onClick: closeChapter1Modal }]
+      });
+      return;
+    }
+
+    if (act === 'gh_inspect_13th_seat' && Q13) {
+      const st = (State.get().quest13 || createDefaultQuest13()).stage;
+      if (st < 2) {
+        advanceQuest13(1);
+        openChapter1Modal({
+          title: '第十三根熄灭的蜡烛',
+          subtitle: '支线 · 第十三根熄灭的蜡烛',
+          html: '<p>你抬头望去——翡银学院长桌中段上方，一根略显苍白的漂浮蜡烛正反复颤动、熄灭，飘起一缕细长的冷色青烟。即便重新点亮，几秒后它仍会再度熄灭。</p><p style="margin-top:8px;color:#e7c47a;">旁边的艾琳似乎也在盯着这根蜡烛，不妨上前和她聊聊。</p>',
+          buttons: [{ label: '记下异常', primary: true, onClick: closeChapter1Modal }]
+        });
+      } else {
+        advanceQuest13(3);
+        if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+        openChapter1Modal({
+          title: '座位上的旧刻痕',
+          subtitle: '支线 · 第十三根熄灭的蜡烛',
+          html: '<p>' + Q13.carvedSeatText + '</p><p style="margin-top:8px;color:#e7c47a;">去礼堂北端的教师席高台附近找找看，或许还留着当年的旧宴会名单。</p>',
+          buttons: [{ label: '前往教师席调查', primary: true, onClick: closeChapter1Modal }]
+        });
+      }
+      return;
+    }
+
+    if (act === 'gh_inspect_old_roster' && Q13) {
+      const q13 = State.get().quest13 || createDefaultQuest13();
+      if (q13.stage < 3) {
+        openChapter1Modal({
+          title: '1998 年旧宴会名单',
+          subtitle: '教师席西侧旧卷宗',
+          html: '<p>' + Q13.rosterSurfaceText + '</p><p style="margin-top:8px;color:#e7c47a;">泛黄的名册上暂时看不出异常。请先去翡银学院长桌旁与艾琳交谈，并查探第十三根熄灭蜡烛下方的座位刻痕，再来核对这份名单。</p>',
+          buttons: [{ label: '先去长桌调查', primary: true, onClick: closeChapter1Modal }]
+        });
+      } else if (q13.stage < 5) {
+        advanceQuest13(4);
+        openChapter1Modal({
+          title: '1998 年旧宴会名单',
+          subtitle: '教师席西侧线索',
+          html: '<p>' + Q13.rosterSurfaceText + '</p>',
+          buttons: [
+            {
+              label: '施展显形魔法',
+              primary: true,
+              onClick: function () {
+                advanceQuest13(5);
+                if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+                gh.interactions.spawnMagicBurst(gh.arch.rosterMesh.position);
+                openChapter1Modal({
+                  title: '旧宴会名单 · 显形文字',
+                  subtitle: '支线 · 第十三根熄灭的蜡烛',
+                  html: '<p style="color:#e7c47a;">' + Q13.rosterHiddenText + '</p>',
+                  buttons: [{ label: '前往 Allen 图书馆核查旧档案', primary: true, onClick: closeChapter1Modal }]
+                });
+              }
+            },
+            { label: '稍后再试', primary: false, onClick: closeChapter1Modal }
+          ]
+        });
+      } else {
+        openChapter1Modal({
+          title: '旧宴会名单 · 显形文字',
+          subtitle: '支线 · 第十三根熄灭的蜡烛',
+          html: '<p style="color:#e7c47a;">' + Q13.rosterHiddenText + '</p>',
+          buttons: [{ label: '记住了', primary: true, onClick: closeChapter1Modal }]
+        });
+      }
+      return;
+    }
+
+    if (act === 'gh_talk_aileen' && Q13) {
+      const q13 = State.get().quest13 || createDefaultQuest13();
+      if (q13.stage >= 8) {
+        openChapter1Modal({
+          title: '艾琳 · 大礼堂长桌旁',
+          subtitle: '支线已完成 · 浮烛流光咒',
+          html: '<p>「' + (q13.choice === 'reveal'
+            ? '你看穹顶上的星辉，罗兰的名字终于回到了它该在的地方。想随时唤起满堂烛光共振的话，试试刚刚学会的『浮烛流光咒』吧。'
+            : '有时安静的铭记比喧哗更长久。那盏暖金色的第十三根蜡烛，现在每晚都会稳稳亮着。') + '」</p>',
+          buttons: [
+            {
+              label: '施放「浮烛流光咒」',
+              primary: true,
+              onClick: function () {
+                closeChapter1Modal();
+                gh.triggerCandleSpellBurst();
+                if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+                showToast('你挥动魔杖施放「浮烛流光咒」，数百根漂浮蜡烛齐声上升、泛起金色波纹！');
+              }
+            },
+            { label: '告别艾琳', primary: false, onClick: closeChapter1Modal }
+          ]
+        });
+        return;
+      }
+
+      if (q13.stage >= 6) {
+        // Final Reveal vs Keep Secret Choice!
+        advanceQuest13(7);
+        openChapter1Modal({
+          title: '艾琳 · 揭开第十三根蜡烛的秘密',
+          subtitle: '支线抉择 · 第十三根熄灭的蜡烛',
+          html: '<p>你把 Allen 图书馆编号 GH-13 的档案原委告诉了艾琳。她沉默片刻，轻声问你：「罗兰当年特意嘱托不要惊动大家，但学院里已经没人记得他曾救下整座穹顶了……你决定怎么做？」</p>',
+          buttons: [
+            {
+              label: '公开真相，为他正名',
+              primary: true,
+              onClick: function () {
+                advanceQuest13(8, { choice: 'reveal', hasCandleSpell: true });
+                syncGreatHallState(gh);
+                gh.triggerCandleSpellBurst();
+                if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+                pulseHandbook('完成支线《第十三根熄灭的蜡烛》· 习得「浮烛流光咒」');
+                openChapter1Modal({
+                  title: '真相重现 · 星火长明',
+                  subtitle: '支线完成奖励已解锁',
+                  html: '<p>' + Q13.choiceReveal + '</p><p style="margin-top:8px;color:#e7c47a;">已解锁：独特魔法「浮烛流光咒」、隐藏手册页面、艾琳新对话与大礼堂永久极光星辉。</p>',
+                  buttons: [{ label: '收下奖励', primary: true, onClick: closeChapter1Modal }]
+                });
+              }
+            },
+            {
+              label: '替他保留这份安静的秘密',
+              primary: false,
+              onClick: function () {
+                advanceQuest13(8, { choice: 'keep', hasCandleSpell: true });
+                syncGreatHallState(gh);
+                gh.triggerCandleSpellBurst();
+                if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playRuneReveal();
+                pulseHandbook('完成支线《第十三根熄灭的蜡烛》· 习得「浮烛流光咒」');
+                openChapter1Modal({
+                  title: '守口如瓶 · 暖焰复燃',
+                  subtitle: '支线完成奖励已解锁',
+                  html: '<p>' + Q13.choiceKeep + '</p><p style="margin-top:8px;color:#e7c47a;">已解锁：独特魔法「浮烛流光咒」、隐藏手册页面、艾琳新对话与大礼堂永久暖辉。</p>',
+                  buttons: [{ label: '收下奖励', primary: true, onClick: closeChapter1Modal }]
+                });
+              }
+            }
+          ]
+        });
+        return;
+      }
+
+      if (q13.stage < 2) {
+        advanceQuest13(2);
+        openChapter1Modal({
+          title: '艾琳 · 翡银长桌旁',
+          subtitle: '支线 · 第十三根熄灭的蜡烛',
+          html: '<p>「你也注意到那根蜡烛了吗？每天晚宴开始后，它都会在同一时刻熄灭，重新点燃也会很快灭掉。我核对过老照片——它悬停的位置，正好对应多年前一位从学院记录中消失的学生坐过的空位。」</p><p style="margin-top:8px;color:#e7c47a;">「你可以先弯腰看看那个座位边缘有没有留下刻痕。」</p>',
+          buttons: [{ label: '我去查探座位刻痕', primary: true, onClick: closeChapter1Modal }]
+        });
+      } else {
+        openChapter1Modal({
+          title: '艾琳 · 翡银长桌旁',
+          subtitle: '支线 · 第十三根熄灭的蜡烛',
+          html: '<p>「' + (Q13.stages[Math.min(Q13.stages.length - 1, q13.stage)]) + '」</p>',
+          buttons: [{ label: '好的，我这就去', primary: true, onClick: closeChapter1Modal }]
+        });
+      }
+    }
+  }
+
   function show3DLibrary(requestLock, resumePosition) {
     const Engine = window.HogwartsApp.Engine3D;
     if (!Engine || !Engine.isAvailable()) {
@@ -686,6 +1049,12 @@
     if (Engine && currentMode === '3d') {
       if (Engine.exitPointerLock) Engine.exitPointerLock();
       Engine.setPaused(true);
+      const active = Engine.scenes[Engine.activeSceneName];
+      const head = cfg.actor && active?.scene.getObjectByName(cfg.actor)?.userData.head;
+      if (head) {
+        head.userData.animateFace(Engine.elapsed, 0, true, cfg.expression ?? 0.4);
+        Engine.renderer.render(active.scene, Engine.camera);
+      }
     }
     updateTouchRoamUI(false, false);
 
@@ -769,6 +1138,31 @@
     const C1 = window.HogwartsApp.DATA && window.HogwartsApp.DATA.CHAPTER1_DATA;
     if (!lib) return;
 
+    if (action === 'inspect_allen_q13_archive') {
+      const Q13 = window.HogwartsApp.DATA && window.HogwartsApp.DATA.QUEST_13_DATA;
+      if (Q13) {
+        const q13 = State.get().quest13 || createDefaultQuest13();
+        if (q13.stage < 5) {
+          openChapter1Modal({
+            title: 'Allen 旧档案柜 · 封存卷宗',
+            subtitle: '支线 · 第十三根熄灭的蜡烛',
+            html: '<p>档案柜中封存着数十年的学院建筑与宴会卷宗，没有明确线索无从调阅。</p><p style="margin-top:8px;color:#e7c47a;">请先返回大礼堂，对教师席西侧的旧宴会名单施展显形魔法，再前来核查对应的旧档案。</p>',
+            buttons: [{ label: '先回大礼堂调查', primary: true, onClick: closeChapter1Modal }]
+          });
+          return;
+        }
+        advanceQuest13(6);
+        if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playPage();
+        openChapter1Modal({
+          title: 'Allen 旧档案柜 · 编号 GH-13',
+          subtitle: '支线 · 第十三根熄灭的蜡烛',
+          html: '<p>' + Q13.allenArchiveText + '</p><p style="margin-top:8px;color:#e7c47a;">' + (q13.stage >= 8 ? '你重温了这份编号 GH-13 的旧档案记录。' : '现在可以返回大礼堂，把真相告诉艾琳并作出最终决定。') + '</p>',
+          buttons: [{ label: '收好档案记录', primary: true, onClick: closeChapter1Modal }]
+        });
+      }
+      return;
+    }
+
     if (action === 'exit_to_corridor') {
       if (window.HogwartsApp.Sound) window.HogwartsApp.Sound.playDoor();
       returnToCorridorFromLibrary();
@@ -816,6 +1210,7 @@
         showProfessorSubtitle('艾琳：' + C1.aileenConfrontLine, 5600, false);
         openChapter1Modal({
           title: '同学艾琳 · 三楼阅览室',
+          actor: 'NPC_Aileen', expression: 0.85,
           subtitle: '选择后果 · 维尔线',
           html: '<p>「' + C1.aileenConfrontLine + '」</p><p style="margin-top:10px;opacity:0.85;">她把怀里的旧笔记抱得更紧了些，一时没有再往你这边靠。</p>'
         });
@@ -826,6 +1221,7 @@
         : '<p>「' + C1.aileenIntroLine + '」</p><p style="margin-top:10px;">「' + C1.aileenWalkLine + '」</p>';
       openChapter1Modal({
         title: '同学艾琳 · 并肩走过阅览室',
+        actor: 'NPC_Aileen', expression: 0.42,
         subtitle: 'Suzzallo 三楼阅览室',
         html: bodyText,
         buttons: [{ label: '跟她一起顺着长桌走一段', primary: true, onClick: function () {
@@ -869,6 +1265,7 @@
       if (ch1.choice === 'will') {
         openChapter1Modal({
           title: '图书管理员维尔 · 圆形咨询台',
+          actor: 'NPC_Will', expression: 0.53,
           subtitle: 'Allen Library North · 导览台与渡鸦群',
           html: '<p>「' + C1.willAfterChoiceLine + '」</p>'
         });
@@ -885,6 +1282,7 @@
       btns.push({ label: '暂且告辞，继续逛大厅', primary: false, onClick: closeChapter1Modal });
       openChapter1Modal({
         title: '图书管理员维尔 · 圆形咨询台',
+        actor: 'NPC_Will', expression: 0.53,
         subtitle: 'Allen Library North · 公共大厅',
         html: '<p>「' + C1.willIntroLine + '」</p><p style="margin-top:10px;">「' + C1.willAskClueLine + '」</p><p style="margin-top:10px;opacity:0.78;font-size:13px;">抬头可见通高挑空中的四十只深蓝渡鸦雕塑群，穿行其中可直通东侧采光拱廊与 Suzzallo 连廊。</p>',
         buttons: btns
@@ -995,6 +1393,7 @@
         State.updateChapter1({ aileenConfronted: true });
         openChapter1Modal({
           title: '石碑旁的艾琳',
+          actor: 'NPC_Aileen', expression: 0.65,
           subtitle: '选择后果 · 维尔线',
           html: '<p>「' + C1.aileenConfrontLine + '」</p>'
         });
@@ -1003,6 +1402,7 @@
       if (ch1.choice === 'aileen') {
         openChapter1Modal({
           title: '石碑旁的艾琳',
+          actor: 'NPC_Aileen', expression: 0.65,
           subtitle: '第一章 · 已约定同行',
           html: '<p>「' + C1.choiceAileenBody + '」</p>'
         });
@@ -1019,6 +1419,7 @@
       btns.push({ label: ch1.hasRubbing ? '先收着（也可带回 Allen 咨询台交给维尔）' : '去看看石碑背面', primary: false, onClick: closeChapter1Modal });
       openChapter1Modal({
         title: '林缘石碑旁的艾琳',
+        actor: 'NPC_Aileen', expression: 0.68,
         subtitle: '第一章 · 闭馆前的最后一页',
         html: ch1.hasRubbing
           ? '<p>「你拓下来了？……上面果然是姐姐的名字，而且写的是明天的日期。把拓印给我吧，我带你去她最后记笔记的地方。」</p>'
@@ -1427,6 +1828,15 @@
         });
         actWrap.appendChild(btnForest3d);
       } else if (actWrap && locId === 'great_hall') {
+        const btnGH3d = document.createElement('button');
+        btnGH3d.type = 'button';
+        btnGH3d.className = 'brass-btn';
+        btnGH3d.textContent = '步入 3D 大礼堂（自由漫游）';
+        btnGH3d.addEventListener('click', function () {
+          closeDrawer();
+          show3DGreatHall(false);
+        });
+        actWrap.appendChild(btnGH3d);
         const btnCorridor3d = document.createElement('button');
         btnCorridor3d.type = 'button';
         btnCorridor3d.className = 'secondary-btn';
@@ -1782,7 +2192,7 @@
     }
 
     document.getElementById('btn-switch-quest').addEventListener('click', function () {
-      trackedQuest = trackedQuest === 'main' ? 'side' : 'main';
+      trackedQuest = trackedQuest === 'main' ? 'quest13' : (trackedQuest === 'quest13' ? 'side' : 'main');
       updateQuestTracker();
     });
     document.querySelectorAll('#quest-destinations button').forEach(function (button) {
@@ -1827,6 +2237,11 @@
           updateDevPanelReadout(true);
           return;
         }
+        if (pair[1] === 'free' && window.HogwartsApp.Engine3D && window.HogwartsApp.Engine3D.activeSceneName === 'great_hall') {
+          window.HogwartsApp.Engine3D.setGreatHallCameraPreset('free');
+          updateDevPanelReadout(true);
+          return;
+        }
         jumpExteriorPreset(pair[1]);
       });
     });
@@ -1844,12 +2259,62 @@
         apply();
       }
     }
-    [['btn-cam-lib-facade', 'facade'], ['btn-cam-lib-rr', 'reading_room'], ['btn-cam-lib-desk', 'reading_desk'], ['btn-cam-lib-allen', 'allen_lobby'], ['btn-cam-lib-door1f', 'door_1f_inside'], ['btn-cam-lib-door3f', 'door_3f_rr']].forEach(function (pair) {
+    [['btn-cam-lib-facade', 'facade'], ['btn-cam-lib-rr', 'reading_room'], ['btn-cam-lib-desk', 'reading_desk'], ['btn-cam-lib-allen', 'allen_lobby'], ['btn-cam-lib-door1f', 'door_1f_inside'], ['btn-cam-lib-door3f', 'door_3f_rr'], ['btn-cam-lib-aileen', 'aileen_face'], ['btn-cam-lib-will', 'will_face']].forEach(function (pair) {
       const b = document.getElementById(pair[0]);
       if (b) b.addEventListener('click', function () { jumpLibraryPreset(pair[1]); });
     });
 
     // 手机端独立跳跃键
+
+    function jumpGreatHallPreset(preset) {
+      const Engine = window.HogwartsApp.Engine3D;
+      if (!Engine) return;
+      const apply = function () {
+        if (preset === 'door_outside' && Engine.scenes.great_hall) Engine.scenes.great_hall.setMainDoorOpen(false);
+        if (preset === 'door_first_view' && Engine.scenes.great_hall) Engine.scenes.great_hall.setMainDoorOpen(true);
+        Engine.setGreatHallCameraPreset(preset);
+        updateDevPanelReadout(true);
+      };
+      if (Engine.activeSceneName !== 'great_hall') {
+        show3DGreatHall(false).then(apply);
+      } else {
+        apply();
+      }
+    }
+    [
+      ['btn-cam-gh-door-out', 'door_outside'],
+      ['btn-cam-gh-door-in', 'door_first_view'],
+      ['btn-cam-gh-aisle', 'central_aisle'],
+      ['btn-cam-gh-table', 'house_table'],
+      ['btn-cam-gh-feast', 'feast_closeup'],
+      ['btn-cam-gh-dais', 'staff_dais'],
+      ['btn-cam-gh-sky', 'magic_ceiling'],
+      ['btn-cam-gh-candles', 'candles_closeup'],
+      ['btn-cam-gh-glass', 'stained_glass'],
+      ['btn-cam-gh-npc', 'npc_closeup'],
+      ['btn-cam-gh-floor', 'floor_closeup'],
+      ['btn-cam-gh-aerial', 'aerial_overview']
+    ].forEach(function (pair) {
+      const b = document.getElementById(pair[0]);
+      if (b) b.addEventListener('click', function () { jumpGreatHallPreset(pair[1]); });
+    });
+    document.querySelectorAll('[data-gh-weather]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const w = btn.getAttribute('data-gh-weather');
+        const Engine = window.HogwartsApp.Engine3D;
+        if (Engine && Engine.scenes.great_hall && Engine.scenes.great_hall.setWeather) {
+          Engine.scenes.great_hall.setWeather(w);
+          showToast('大礼堂魔法穹顶已切换天气：' + btn.textContent);
+          updateDevPanelReadout(true);
+        } else {
+          show3DGreatHall(false).then(function () {
+            if (Engine && Engine.scenes.great_hall) Engine.scenes.great_hall.setWeather(w);
+            updateDevPanelReadout(true);
+          });
+        }
+      });
+    });
+
     const touchJumpBtn = document.getElementById('btn-touch-jump');
     if (touchJumpBtn) {
       touchJumpBtn.addEventListener('pointerdown', function (e) {
@@ -1874,6 +2339,8 @@
         handleForestAction(Engine.forestPrompt.action);
       } else if (Engine.activeSceneName === 'library' && Engine.libraryPrompt) {
         handleLibraryAction(Engine.libraryPrompt.action);
+      } else if (Engine.activeSceneName === 'great_hall' && Engine.greatHallPrompt) {
+        handleGreatHallAction(Engine.greatHallPrompt);
       } else if (Engine.activeSceneName === 'corridor' && Engine.nearestInteractable) {
         Engine.triggerCorridorInteractable(Engine.nearestInteractable);
       }
@@ -2191,7 +2658,7 @@
         } else if (action === 'enter_forest') {
           show3DForest();
         } else if (action === 'open_great_hall') {
-          openMapView('great_hall');
+          show3DGreatHall(false);
         }
       },
       onEnterPotionsWorkbench: function () {
@@ -2234,6 +2701,17 @@
         }
       },
       onLibraryAction: handleLibraryAction,
+      onGreatHallPrompt: function (item) {
+        const wrap = document.getElementById('corridor-prompt-wrap');
+        const btn = document.getElementById('btn-corridor-interact');
+        if (item) {
+          wrap.hidden = false;
+          btn.textContent = item.label;
+        } else {
+          wrap.hidden = true;
+        }
+      },
+      onGreatHallAction: handleGreatHallAction,
       onProfessorLine: function (line, durationMs) {
         showProfessorSubtitle(line, durationMs || 4200, false);
       },

@@ -951,8 +951,10 @@
 
       if (forestAileen && forestAileen.userData && forestAileen.userData.animate) {
         const toPlayer = Math.atan2(player.pos.x - AILEEN_FX, player.pos.z - AILEEN_FZ);
-        forestAileen.rotation.y += (toPlayer - forestAileen.rotation.y) * Math.min(1, dt * 3.0);
-        forestAileen.userData.animate(elapsed, false, 0);
+        const difference = toPlayer - forestAileen.rotation.y;
+        forestAileen.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * Math.min(1, dt * 3.0);
+        const nearby = Math.hypot(player.pos.x - AILEEN_FX, player.pos.z - AILEEN_FZ) < 2.4;
+        forestAileen.userData.animate(elapsed, false, 0, reducedMotion, nearby ? 0.4 : 0);
       }
 
       // 情景交互判定

@@ -2671,6 +2671,8 @@ body.has-webgl .landing-backdrop {
   right: 16px;
   top: calc(108px + env(safe-area-inset-top, 0px));
   width: min(320px, calc(100vw - 32px));
+  max-height: calc(100vh - 124px - env(safe-area-inset-top, 0px));
+  overflow-y: auto;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: rgba(11, 18, 28, 0.92);

@@ -1198,11 +1198,6 @@
     const sweaterMat = new THREE.MeshStandardMaterial({ color: 0x354458, roughness: 0.86, metalness: 0.03 });
     const scarfMat = new THREE.MeshStandardMaterial({ color: 0x6f312c, roughness: 0.88, metalness: 0.02 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6cbb8, roughness: 0.64, metalness: 0.02 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b261a, roughness: 0.44, metalness: 0.12 });
-    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.18 });
-    const irisMat = new THREE.MeshStandardMaterial({ color: 0x3d5548, roughness: 0.12, metalness: 0.12 });
-    const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xfff8ec });
-    const lipMat = new THREE.MeshStandardMaterial({ color: 0xb2736b, roughness: 0.45 });
     const bootMat = new THREE.MeshStandardMaterial({ color: 0x241d18, roughness: 0.55 });
     const bookMat = new THREE.MeshStandardMaterial({ color: 0x5c3723, roughness: 0.72 });
 
@@ -1271,67 +1266,16 @@
     rightHand.position.set(0.25, 0.84, 0.04);
     bodyGroup.add(rightHand);
 
-    const head = new THREE.Group();
+    const head = window.HogwartsApp.NPCFaces.create(THREE, 'aileen');
     head.position.set(0, 1.44, 0.01);
     bodyGroup.add(head);
-
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.10, 12), skinMat);
-    neck.position.y = -0.02;
-    head.add(neck);
-
-    const faceGeo = new THREE.SphereGeometry(0.108, 28, 22);
-    faceGeo.scale(0.86, 1.08, 0.94);
-    const face = new THREE.Mesh(faceGeo, skinMat);
-    face.position.set(0, 0.10, 0.005);
-    face.castShadow = true;
-    head.add(face);
-
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.034, 8), skinMat);
-    nose.rotation.x = Math.PI * 0.44;
-    nose.position.set(0, 0.095, 0.106);
-    head.add(nose);
-
-    const lips = new THREE.Mesh(new THREE.SphereGeometry(0.020, 12, 8), lipMat);
-    lips.scale.set(1.05, 0.28, 0.42);
-    lips.position.set(0, 0.056, 0.096);
-    head.add(lips);
-
-    [-0.034, 0.034].forEach(function (ex) {
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), scleraMat);
-      sclera.scale.set(1.08, 0.85, 0.78);
-      sclera.position.set(ex, 0.115, 0.088);
-      head.add(sclera);
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 10, 8), irisMat);
-      iris.position.set(ex, 0.115, 0.098);
-      head.add(iris);
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 6, 6), catchlightMat);
-      glint.position.set(ex + 0.003, 0.118, 0.106);
-      head.add(glint);
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.006, 0.01), hairMat);
-      brow.position.set(ex, 0.136, 0.095);
-      brow.rotation.z = ex < 0 ? 0.08 : -0.08;
-      head.add(brow);
-    });
-
-    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.116, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-    hairCap.scale.set(0.92, 1.05, 0.99);
-    hairCap.position.set(0, 0.118, -0.006);
-    head.add(hairCap);
-
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 13) * Math.PI * 1.45 + Math.PI * 0.28;
-      const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.010, 0.22, 6), hairMat);
-      strand.position.set(Math.cos(a) * 0.104, 0.015, -Math.sin(a) * 0.098 - 0.01);
-      strand.rotation.z = Math.cos(a) * 0.12;
-      head.add(strand);
-    }
 
     root.userData = {
       bodyGroup: bodyGroup,
       head: head,
       leftLeg: leftLeg,
       rightLeg: rightLeg,
-      animate: function (elapsed, isWalking, lookYawOffset) {
+      animate: function (elapsed, isWalking, lookYawOffset, reducedMotion, expression) {
         bodyGroup.position.y = Math.sin(elapsed * 2.1) * 0.008;
         if (isWalking) {
           const swing = Math.sin(elapsed * 7.2) * 0.28;
@@ -1345,6 +1289,7 @@
         if (typeof lookYawOffset === 'number') {
           head.rotation.y = Math.max(-0.55, Math.min(0.55, lookYawOffset));
         }
+        head.userData.animateFace(elapsed, lookYawOffset || 0, reducedMotion, expression);
       }
     };
     return root;
@@ -1358,11 +1303,7 @@
     const coatMat = new THREE.MeshStandardMaterial({ color: 0x2b2520, roughness: 0.78, metalness: 0.06 });
     const vestMat = new THREE.MeshStandardMaterial({ color: 0x4b3b2c, roughness: 0.72, metalness: 0.08 });
     const shirtMat = new THREE.MeshStandardMaterial({ color: 0xe6decb, roughness: 0.85 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4aa5a, roughness: 0.28, metalness: 0.88 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xdec0ab, roughness: 0.68, metalness: 0.02 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x4f473e, roughness: 0.56, metalness: 0.08 });
-    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.2 });
-    const irisMat = new THREE.MeshStandardMaterial({ color: 0x3b352f, roughness: 0.12 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xcda995, roughness: 0.80 });
 
     const body = new THREE.Group();
     root.add(body);
@@ -1394,50 +1335,19 @@
       body.add(hand);
     });
 
-    const head = new THREE.Group();
+    const head = window.HogwartsApp.NPCFaces.create(THREE, 'will');
     head.position.set(0, 1.48, 0.01);
     body.add(head);
-
-    const craniumGeo = new THREE.SphereGeometry(0.114, 24, 18);
-    craniumGeo.scale(0.86, 1.10, 0.95);
-    const cranium = new THREE.Mesh(craniumGeo, skinMat);
-    cranium.position.set(0, 0.105, 0.005);
-    cranium.castShadow = true;
-    head.add(cranium);
-
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.120, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
-    hair.scale.set(0.89, 1.06, 0.98);
-    hair.position.set(0, 0.122, -0.006);
-    head.add(hair);
-
-    [-0.036, 0.036].forEach(function (ex) {
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), scleraMat);
-      sclera.position.set(ex, 0.118, 0.092);
-      head.add(sclera);
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 8, 8), irisMat);
-      iris.position.set(ex, 0.118, 0.102);
-      head.add(iris);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0032, 6, 16), brassMat);
-      rim.position.set(ex, 0.118, 0.112);
-      head.add(rim);
-    });
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.004, 0.004), brassMat);
-    bridge.position.set(0, 0.119, 0.112);
-    head.add(bridge);
-
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.038, 8), skinMat);
-    nose.rotation.x = Math.PI * 0.45;
-    nose.position.set(0, 0.096, 0.110);
-    head.add(nose);
 
     root.userData = {
       body: body,
       head: head,
-      animate: function (elapsed, lookYawOffset) {
+      animate: function (elapsed, lookYawOffset, reducedMotion, expression) {
         body.position.y = Math.sin(elapsed * 1.7) * 0.006;
         if (typeof lookYawOffset === 'number') {
           head.rotation.y = Math.max(-0.55, Math.min(0.55, lookYawOffset));
         }
+        head.userData.animateFace(elapsed, lookYawOffset || 0, reducedMotion, expression);
       }
     };
     return root;

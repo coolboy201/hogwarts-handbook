@@ -214,6 +214,58 @@
         this._voiceEl = null;
       }
     },
+
+    // === 大礼堂空间环境音效（远处交谈低鸣、餐具轻碰、壁炉爆裂、石板/地毯脚步与猫头鹰振翅） ===
+    playGreatHallStep(onCarpet) {
+      if (onCarpet) {
+        playNoiseBurst(0.06, 0.011, 420);
+        playTone(95, 0.055, 'sine', 0.012, 0);
+      } else {
+        playTone(158, 0.065, 'triangle', 0.024, 0);
+        playNoiseBurst(0.045, 0.014, 1280);
+        // 高大礼堂石板轻混响回声
+        playTone(148, 0.08, 'sine', 0.008, 0.11);
+      }
+    },
+    playOwlWing() {
+      playNoiseBurst(0.22, 0.024, 520, -0.35);
+      setTimeout(function () { playNoiseBurst(0.20, 0.020, 460, 0.35); }, 190);
+      playTone(540, 0.18, 'sine', 0.016, 0.12);
+    },
+    setGreatHallAmbience(active, hearthProx) {
+      this._ghActive = Boolean(active);
+      this._ghHearth = Math.max(0, Math.min(1, Number(hearthProx) || 0));
+      if (!this._ghActive) {
+        if (this._ghTimer) {
+          clearInterval(this._ghTimer);
+          this._ghTimer = null;
+        }
+        return;
+      }
+      if (this._ghTimer) return;
+      const self = this;
+      this._ghTimer = setInterval(function () {
+        if (!enabled || !self._ghActive) return;
+        // 远处温暖交谈与高窗微风底噪
+        if (Math.random() < 0.45) {
+          playNoiseBurst(0.55, 0.007, 680 + Math.random() * 260, (Math.random() - 0.5) * 0.9);
+        }
+        // 偶尔轻微银质餐具碰撞声
+        if (Math.random() < 0.24) {
+          playTone(2180 + Math.random() * 520, 0.045, 'sine', 0.007, 0);
+        }
+        // 靠近壁炉时的木柴爆裂声
+        if (self._ghHearth > 0.12 && Math.random() < 0.65) {
+          playNoiseBurst(0.08, 0.012 + self._ghHearth * 0.024, 1850 + Math.random() * 900, 0.45);
+        }
+        // 原创低音量魔法弦乐泛音
+        if (Math.random() < 0.16) {
+          const notes = [293.66, 349.23, 440.0, 523.25, 587.33];
+          const n = notes[Math.floor(Math.random() * notes.length)];
+          playTone(n, 1.35, 'sine', 0.009, 0);
+        }
+      }, 1350);
+    },
     playChime() {
       playTone(523.25, 0.25, 'sine', 0.04, 0);
       playTone(659.25, 0.3, 'sine', 0.035, 0.12);

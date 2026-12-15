@@ -93,7 +93,19 @@
     aged_wood_bench: { url: './assets/textures/aged_wood_bench.png', repeat: [1, 1], srgb: true },
     worn_brass: { url: './assets/textures/worn_brass.png', repeat: [1, 1], srgb: true },
     portrait_corridor: { url: './assets/textures/portrait_corridor.png', repeat: [1, 1], srgb: true },
-    cauldron_runes: { url: './assets/textures/cauldron_runes.png', repeat: [1, 1], srgb: true }
+    cauldron_runes: { url: './assets/textures/cauldron_runes.png', repeat: [1, 1], srgb: true },
+    gh_flagstone_albedo: { url: './assets/textures/great-hall/flagstone_albedo.png', repeat: [9, 20], srgb: true },
+    gh_flagstone_normal: { url: './assets/textures/great-hall/flagstone_normal.png', repeat: [9, 20], srgb: false },
+    gh_flagstone_roughness: { url: './assets/textures/great-hall/flagstone_roughness.png', repeat: [9, 20], srgb: false },
+    gh_flagstone_ao: { url: './assets/textures/great-hall/flagstone_ao.png', repeat: [9, 20], srgb: false },
+    gh_carpet_albedo: { url: './assets/textures/great-hall/carpet_albedo.png', repeat: [1, 14], srgb: true },
+    gh_carpet_normal: { url: './assets/textures/great-hall/carpet_normal.png', repeat: [1, 14], srgb: false },
+    gh_oak_albedo: { url: './assets/textures/great-hall/oak_plank_albedo.png', repeat: [2, 6], srgb: true },
+    gh_oak_normal: { url: './assets/textures/great-hall/oak_plank_normal.png', repeat: [2, 6], srgb: false },
+    gh_oak_roughness: { url: './assets/textures/great-hall/oak_plank_roughness.png', repeat: [2, 6], srgb: false },
+    gh_stone_albedo: { url: './assets/textures/great-hall/gothic_stone_albedo.png', repeat: [6, 3], srgb: true },
+    gh_stone_normal: { url: './assets/textures/great-hall/gothic_stone_normal.png', repeat: [6, 3], srgb: false },
+    gh_stained_glass: { url: './assets/textures/great-hall/stained_glass.png', repeat: [1, 1], srgb: true }
   };
 
   function loadSceneAssets(THREE, keys, onProgress) {

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>霍格沃茨入学手册 · 3D 新生夜游</title>
   <meta name="description" content="3D 霍格沃茨新生夜游：拆开红色蜡封入学信、乘船渡过黑湖、步入城堡拱廊与魔药教室亲手配药，探索 Suzzallo 与 Allen 图书馆并体验第一章《闭馆前的最后一页》，联动羊皮纸地图、分院与禁林支线。" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body>
   <a href="#main-stage" class="skip-link">跳至主内容</a>
@@ -162,7 +162,41 @@
           <button type="button" id="btn-cam-lib-allen" class="secondary-btn dev-mini-btn">4 Allen 大厅</button>
           <button type="button" id="btn-cam-lib-door1f" class="secondary-btn dev-mini-btn">5 一楼正门内侧</button>
           <button type="button" id="btn-cam-lib-door3f" class="secondary-btn dev-mini-btn">6 三楼阅览室门</button>
+          <button type="button" id="btn-cam-lib-aileen" title="重复点击可切换正面、斜侧和侧面" class="secondary-btn dev-mini-btn">艾琳近景</button>
+          <button type="button" id="btn-cam-lib-will" title="重复点击可切换正面、斜侧和侧面" class="secondary-btn dev-mini-btn">维尔近景</button>
         </div>
+      </div>
+      <div class="dev-panel-section">
+        <span class="dev-label">大礼堂检视机位（Great Hall · 12 视角）</span>
+        <div class="dev-preset-grid">
+          <button type="button" id="btn-cam-gh-door-out" class="secondary-btn dev-mini-btn">1 大门外部</button>
+          <button type="button" id="btn-cam-gh-door-in" class="secondary-btn dev-mini-btn">2 开门首视角</button>
+          <button type="button" id="btn-cam-gh-aisle" class="secondary-btn dev-mini-btn">3 中央全景</button>
+          <button type="button" id="btn-cam-gh-table" class="secondary-btn dev-mini-btn">4 学院长桌</button>
+          <button type="button" id="btn-cam-gh-feast" class="secondary-btn dev-mini-btn">5 食物材质</button>
+          <button type="button" id="btn-cam-gh-dais" class="secondary-btn dev-mini-btn">6 教师席</button>
+          <button type="button" id="btn-cam-gh-sky" class="secondary-btn dev-mini-btn">7 魔法天花板</button>
+          <button type="button" id="btn-cam-gh-candles" class="secondary-btn dev-mini-btn">8 漂浮蜡烛</button>
+          <button type="button" id="btn-cam-gh-glass" class="secondary-btn dev-mini-btn">9 彩绘玻璃</button>
+          <button type="button" id="btn-cam-gh-npc" class="secondary-btn dev-mini-btn">10 NPC近景</button>
+          <button type="button" id="btn-cam-gh-floor" class="secondary-btn dev-mini-btn">11 石板地面</button>
+          <button type="button" id="btn-cam-gh-aerial" class="secondary-btn dev-mini-btn">12 高空俯视</button>
+        </div>
+      </div>
+      <div class="dev-panel-section">
+        <span class="dev-label">大礼堂穹顶天气模式</span>
+        <div class="dev-preset-grid">
+          <button type="button" data-gh-weather="clear_night" class="secondary-btn dev-mini-btn">晴朗星夜</button>
+          <button type="button" data-gh-weather="cloudy_night" class="secondary-btn dev-mini-btn">阴云夜晚</button>
+          <button type="button" data-gh-weather="storm" class="secondary-btn dev-mini-btn">暴雨雷电</button>
+          <button type="button" data-gh-weather="snow" class="secondary-btn dev-mini-btn">飘雪</button>
+          <button type="button" data-gh-weather="dusk" class="secondary-btn dev-mini-btn">黄昏</button>
+          <button type="button" data-gh-weather="dawn" class="secondary-btn dev-mini-btn">清晨</button>
+        </div>
+      </div>
+      <div class="dev-panel-section">
+        <span class="dev-label">渲染性能与资源统计</span>
+        <p id="dev-perf-status" class="dev-mono">FPS: -- | DC: -- | Tri: --</p>
       </div>
       <div class="dev-panel-section">
         <span class="dev-label">魔药教授渲染模型诊断</span>
@@ -570,21 +604,28 @@
 
   <!-- Three.js（支持 GitHub Pages 与离线降级保护） -->
   <script src="js/three/three.min.js?v=10"></script>
-  <script src="js/data.js?v=10"></script>
-  <script src="js/audio.js?v=10"></script>
+  <script src="js/data.js?v=19"></script>
+  <script src="js/audio.js?v=19"></script>
   <script src="js/scenes.js?v=10"></script>
-  <script src="js/map.js?v=15"></script>
+  <script src="js/map.js?v=19"></script>
   <script src="js/experiences.js?v=10"></script>
   <script src="js/three/professorConfig.js?v=10"></script>
   <script src="js/three/glbLoader.js?v=10"></script>
-  <script src="js/three/assetLoader.js?v=10"></script>
-  <script src="js/three/portrait.js?v=10"></script><script src="js/three/models.js?v=10"></script>
+  <script src="js/three/assetLoader.js?v=19"></script>
+  <script src="js/three/portrait.js?v=10"></script><script src="js/three/npcFaces.js?v=19"></script>
+  <script src="js/three/models.js?v=16"></script>
   <script src="js/three/sceneLake.js?v=10"></script>
-  <script src="js/three/sceneCorridor.js?v=10"></script>
+  <script src="js/three/sceneCorridor.js?v=19"></script>
   <script src="js/three/scenePotions.js?v=12"></script>
-  <script src="js/three/sceneForest.js?v=10"></script>
-  <script src="js/three/sceneLibrary.js?v=12"></script>
-  <script src="js/three/engine.js?v=12"></script>
-  <script src="js/app.js?v=15"></script>
+  <script src="js/three/sceneForest.js?v=16"></script>
+  <script src="js/three/sceneLibrary.js?v=19"></script>
+  <script src="js/three/greatHallSky.js?v=19"></script>
+  <script src="js/three/greatHallCandles.js?v=19"></script>
+  <script src="js/three/greatHallArchitecture.js?v=19"></script>
+  <script src="js/three/greatHallNPC.js?v=19"></script>
+  <script src="js/three/greatHallInteractions.js?v=19"></script>
+  <script src="js/three/sceneGreatHall.js?v=19"></script>
+  <script src="js/three/engine.js?v=19"></script>
+  <script src="js/app.js?v=20"></script>
 </body>
 </html>

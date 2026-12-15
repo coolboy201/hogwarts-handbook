@@ -89,6 +89,8 @@
     potionsPrompt: null,
     forestPrompt: null,
     libraryPrompt: null,
+    greatHallPrompt: null,
+    fpsSmooth: 60,
     corridorSnapshot: null,
     callbacks: {},
     lastRequestedScene: null,
@@ -144,7 +146,7 @@
 
     isInExploreMode() {
       if (this.paused) return false;
-      if (this.activeSceneName === 'corridor' || this.activeSceneName === 'forest' || this.activeSceneName === 'library') return true;
+      if (this.activeSceneName === 'corridor' || this.activeSceneName === 'forest' || this.activeSceneName === 'library' || this.activeSceneName === 'great_hall') return true;
       if (this.activeSceneName === 'potions' && this.scenes.potions) {
         const st = this.scenes.potions.getBrewStatus();
         return this.scenes.potions.getCameraMode() === 'explore';
@@ -249,12 +251,14 @@
         this.scenes.forest.jump();
       } else if (this.activeSceneName === 'library' && this.scenes.library && this.scenes.library.jump) {
         this.scenes.library.jump();
+      } else if (this.activeSceneName === 'great_hall' && this.scenes.great_hall && this.scenes.great_hall.jump) {
+        this.scenes.great_hall.jump();
       }
     },
 
     setDevCollidersVisible(flag) {
       this.devCollidersVisible = Boolean(flag);
-      ['corridor', 'potions', 'forest', 'library'].forEach((k) => {
+      ['corridor', 'potions', 'forest', 'library', 'great_hall'].forEach((k) => {
         if (this.scenes[k] && this.scenes[k].setColliderDebugVisible) {
           this.scenes[k].setColliderDebugVisible(this.devCollidersVisible);
         }
@@ -276,6 +280,13 @@
       return false;
     },
 
+    setGreatHallCameraPreset(presetName) {
+      if (this.scenes.great_hall && this.scenes.great_hall.setCameraPreset) {
+        return this.scenes.great_hall.setCameraPreset(presetName);
+      }
+      return false;
+    },
+
     getDevDiagnostics() {
       const pot = this.scenes.potions;
       const profDiag = pot && pot.getModelDiagnostics ? pot.getModelDiagnostics() : null;
@@ -284,8 +295,16 @@
         camInfo += ' pos=(' + this.camera.position.x.toFixed(2) + ', ' + this.camera.position.y.toFixed(2) + ', ' + this.camera.position.z.toFixed(2) + ')';
       }
       camInfo += ' lock=' + (this.isPointerLocked ? 'ON' : (this.pointerLockRejected ? 'FALLBACK' : 'OFF'));
+      const rInfo = this.renderer && this.renderer.info ? this.renderer.info : null;
+      const ghStats = this.scenes.great_hall && this.scenes.great_hall.getStats ? this.scenes.great_hall.getStats() : null;
       return {
         scene: this.activeSceneName,
+        fps: Math.round(this.fpsSmooth || 60),
+        drawCalls: rInfo && rInfo.render ? rInfo.render.calls : 0,
+        triangles: rInfo && rInfo.render ? rInfo.render.triangles : 0,
+        geometries: rInfo && rInfo.memory ? rInfo.memory.geometries : 0,
+        textures: rInfo && rInfo.memory ? rInfo.memory.textures : 0,
+        greatHall: ghStats,
         pointerLocked: this.isPointerLocked,
         pointerLockRejected: this.pointerLockRejected,
         collidersVisible: this.devCollidersVisible,
@@ -323,6 +342,7 @@
         if (window.HogwartsApp.Sound) {
           window.HogwartsApp.Sound.setBubbleProximity(0);
           if (window.HogwartsApp.Sound.setForestZone) window.HogwartsApp.Sound.setForestZone('off', 0);
+          if (window.HogwartsApp.Sound.setGreatHallAmbience) window.HogwartsApp.Sound.setGreatHallAmbience(false, 0);
         }
       } else {
         this.notifyInputState();
@@ -356,13 +376,23 @@
       if (this.activeSceneName === 'forest' && name !== 'forest' && window.HogwartsApp.Sound && window.HogwartsApp.Sound.setForestZone) {
         window.HogwartsApp.Sound.setForestZone('off', 0);
       }
+      if (this.activeSceneName === 'great_hall' && name !== 'great_hall' && window.HogwartsApp.Sound && window.HogwartsApp.Sound.setGreatHallAmbience) {
+        window.HogwartsApp.Sound.setGreatHallAmbience(false, 0);
+      }
 
       const assetMap = {
         lake: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass'],
         corridor: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass', 'portrait_corridor'],
         potions: ['wet_stone_albedo', 'wet_stone_bump', 'aged_wood_bench', 'worn_brass', 'cauldron_runes'],
         forest: ['wet_stone_albedo', 'aged_wood_bench', 'worn_brass'],
-        library: ['worn_brass']
+        library: ['worn_brass'],
+        great_hall: [
+          'gh_flagstone_albedo', 'gh_flagstone_normal', 'gh_flagstone_roughness', 'gh_flagstone_ao',
+          'gh_carpet_albedo', 'gh_carpet_normal',
+          'gh_oak_albedo', 'gh_oak_normal', 'gh_oak_roughness',
+          'gh_stone_albedo', 'gh_stone_normal',
+          'gh_stained_glass', 'worn_brass'
+        ]
       };
 
       const self = this;
@@ -372,6 +402,8 @@
           this.scenes.corridor.restoreSnapshot(this.corridorSnapshot);
         } else if (name === 'library' && this.scenes.library.resetEntryPosition) {
           this.scenes.library.resetEntryPosition();
+        } else if (name === 'great_hall' && this.scenes.great_hall.resetEntryPosition) {
+          this.scenes.great_hall.resetEntryPosition();
         }
         if (this.scenes[name].setColliderDebugVisible) {
           this.scenes[name].setColliderDebugVisible(this.devCollidersVisible);
@@ -405,6 +437,8 @@
           if (gfx) self.applyGraphicsSettings(gfx);
         } else if (name === 'forest') {
           self.scenes.forest = window.HogwartsApp.SceneForest.create(THREE, textures, opts);
+        } else if (name === 'great_hall') {
+          self.scenes.great_hall = window.HogwartsApp.SceneGreatHall.create(THREE, textures, opts);
         }
       }).then(function () {
         self.activeSceneName = name;
@@ -444,6 +478,8 @@
         this.scenes.forest.adjustLook(dyaw, dpitch);
       } else if (this.activeSceneName === 'library' && this.scenes.library) {
         this.scenes.library.adjustLook(dyaw, dpitch);
+      } else if (this.activeSceneName === 'great_hall' && this.scenes.great_hall) {
+        this.scenes.great_hall.adjustLook(dyaw, dpitch);
       }
     },
 
@@ -581,6 +617,10 @@
           if (!e.repeat) self.callbacks.onLibraryAction(self.libraryPrompt.action);
           return;
         }
+        if (e.code === 'KeyE' && self.activeSceneName === 'great_hall' && self.greatHallPrompt && self.callbacks.onGreatHallAction) {
+          if (!e.repeat) self.callbacks.onGreatHallAction(self.greatHallPrompt);
+          return;
+        }
 
         if (self.activeSceneName === 'potions' && self.scenes.potions) {
           const pot = self.scenes.potions;
@@ -688,6 +728,9 @@
       } else if (this.activeSceneName === 'library' && this.scenes.library) {
         const hits = raycaster.intersectObjects(this.scenes.library.walkableMeshes, false);
         if (hits.length > 0) this.scenes.library.setMoveTarget(hits[0].point);
+      } else if (this.activeSceneName === 'great_hall' && this.scenes.great_hall) {
+        const hits = raycaster.intersectObjects(this.scenes.great_hall.walkableMeshes, false);
+        if (hits.length > 0) this.scenes.great_hall.setMoveTarget(hits[0].point);
       } else if (this.activeSceneName === 'potions' && this.scenes.potions) {
         const pot = this.scenes.potions;
 
@@ -748,6 +791,7 @@
         if (self.paused || !self.activeSceneName) return;
 
         self.elapsed += dt;
+        if (dt > 0.0005) self.fpsSmooth = self.fpsSmooth * 0.92 + (1 / dt) * 0.08;
         const reducedMotion = document.body.classList.contains('reduced-motion') ||
           (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -760,7 +804,8 @@
           corridor: 0.98,
           potions: 1.03,
           forest: self.forestSubZone === 'cabin' ? 1.01 : 0.92,
-          library: 0.96
+          library: 0.96,
+          great_hall: 1.02
         };
         const targetExp = (self.baseExposure || 1.45) * (expMultMap[self.activeSceneName] || 1.0);
         self.renderer.toneMappingExposure += (targetExp - self.renderer.toneMappingExposure) * Math.min(1, dt * 3.2);
@@ -826,6 +871,20 @@
           }
           if (self.callbacks.onLibraryPrompt) {
             self.callbacks.onLibraryPrompt(info.promptItem);
+          }
+          self.renderer.render(active.scene, self.camera);
+        } else if (self.activeSceneName === 'great_hall') {
+          const info = active.update(dt, self.elapsed, self.camera, self.keys, reducedMotion, self.joyVec);
+          self.greatHallPrompt = info.promptItem;
+          const ghZoneKey = 'gh_' + (info.zoneKey || 'main');
+          if (ghZoneKey !== self.lastZoneKey) {
+            self.lastZoneKey = ghZoneKey;
+            if (self.callbacks.onZoneThresholdChange) {
+              self.callbacks.onZoneThresholdChange(ghZoneKey, info.zoneLabel || '大礼堂', 'great_hall');
+            }
+          }
+          if (self.callbacks.onGreatHallPrompt) {
+            self.callbacks.onGreatHallPrompt(info.promptItem);
           }
           self.renderer.render(active.scene, self.camera);
         }

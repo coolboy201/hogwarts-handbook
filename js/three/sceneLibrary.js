@@ -287,6 +287,38 @@
     hallDoor.name = westInterior;
     scene.add(outdoorDoor, hallDoor);
 
+    // Paired E portals. Keep the leaves closed against the solid building shells.
+    const returnZ = -19.65;
+    function passageDoor(name, x, y, z, facing, title) {
+      const entry = makeWestDoor(THREE, x, doorOak, doorStone, doorIron, registerDoor, name);
+      entry.name = name;
+      entry.position.set(x, y, z);
+      scene.add(entry);
+      if (typeof document === 'undefined') return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 768;
+      canvas.height = 144;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = '#182b2b';
+      ctx.fillRect(0, 0, 768, 144);
+      ctx.strokeStyle = ctx.fillStyle = '#ffdf9c';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(6, 6, 756, 132);
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 65px Georgia, serif';
+      ctx.fillText(title, 384, 94, 710);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 0.48),
+        new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+      sign.rotation.y = facing * Math.PI / 2;
+      sign.position.set(facing * 0.25, 3.21, 0);
+      entry.add(sign);
+    }
+    passageDoor('ToAllen', 32.82, 1.60, 0, -1, 'ALLEN NORTH');
+    passageDoor('ToSuzzallo', 57.32, 0.12, returnZ, 1, 'SUZZALLO');
+
     // 3. 场景内功能性引导物：
     // (a) Red Square 城堡返回传送拱门标志（x=-15.2, z=0，面向东，落地在 x=-11.5 时位于身后，不会误触发）
     const portalGroup = new THREE.Group();
@@ -672,11 +704,12 @@
           return onMidLanding || onLowerStair || onUpperStair;
         }
         // 一楼楼梯厅地面
-        return true;
+        return x <= 32.28;
       }
 
       // C. Allen North 一层公共大厅（y = 0.12）
       if (x >= 57.35 && x <= 76.45 && z >= -23.95 && z <= -6.78) {
+        if (x < 57.88 && Math.abs(z - returnZ) < 2.05) return false;
         // 圆形咨询台碰撞
         if (Math.hypot(x - 68.2, z - (-16.5)) < 2.42 + r) return false;
         // 3 座玻璃展柜、知识之桌与电脑桌
@@ -834,11 +867,20 @@
       },
       {
         id: 'allen_west_to_suzzallo',
-        pos: new THREE.Vector3(57.8, 0.12, -15.5),
+        pos: new THREE.Vector3(57.8, 0.12, returnZ),
         radius: 2.6,
         yTol: 1.8,
         label: '穿过连廊 · 返回 Suzzallo 宏伟楼梯厅（E）',
         action: 'cross_to_suzzallo'
+      },
+      {
+        id: 'allen_q13_archive',
+        pos: new THREE.Vector3(58.5, 1.1, -9.0),
+        radius: 2.5,
+        minY: -0.5,
+        maxY: 2.5,
+        label: '查阅 Allen 旧档案柜（大礼堂 1998 卷宗 · E）',
+        action: 'inspect_allen_q13_archive'
       },
       {
         id: 'allen_catalog_cabinet',
@@ -914,7 +956,7 @@
         return { label: 'Suzzallo 宏伟楼梯厅 · 三层' };
       }
       if (action === 'cross_to_allen') {
-        teleportTo(60.0, 0.12, -15.5, -Math.PI / 2, 0.06);
+        teleportTo(60.7, 0.12, returnZ, -Math.PI / 2, 0.06);
         return { label: 'Allen Library North · 一层公共大厅' };
       }
       if (action === 'cross_to_suzzallo') {
@@ -930,6 +972,9 @@
 
     // 开发模式检视机位（对应正立面、阅览室长轴、桌边 1.65m 近景与 Allen 大厅）
     let activeCameraPreset = null;
+    let facePresetAngle = 0;
+    const facePresetPosition = new THREE.Vector3();
+    const facePresetLook = new THREE.Vector3();
     const CAMERA_PRESETS = {
       facade:       { pos: new THREE.Vector3(-42.0, 2.2, 1.5),   look: new THREE.Vector3(0.0, 12.5, 0.0) },
       reading_room: { pos: new THREE.Vector3(9.07, 11.35, 34.0), look: new THREE.Vector3(9.07, 15.8, -32.0) },
@@ -940,10 +985,11 @@
     };
 
     function setCameraPreset(name) {
-      if (!name || name === 'free' || !CAMERA_PRESETS[name]) {
+      if (!name || name === 'free' || (!CAMERA_PRESETS[name] && name !== 'aileen_face' && name !== 'will_face')) {
         activeCameraPreset = null;
         return false;
       }
+      facePresetAngle = activeCameraPreset === name ? (facePresetAngle + 1) % 3 : 0;
       activeCameraPreset = name;
       return true;
     }
@@ -997,6 +1043,9 @@
         }
       }
 
+      const characterCamera = activeCameraPreset === 'aileen_face' ? aileenState.mesh
+        : activeCameraPreset === 'will_face' ? willMesh : null;
+
       // 艾琳 NPC 伴行与视线动画
       if (aileenState.mesh) {
         let isMoving = false;
@@ -1008,18 +1057,24 @@
           isMoving = true;
           if (aileenState.walkProgress >= 1) aileenState.walking = false;
         } else {
-          const toPlayerYaw = Math.atan2(player.pos.x - aileenState.pos.x, player.pos.z - aileenState.pos.z);
-          aileenState.mesh.rotation.y += (toPlayerYaw - aileenState.mesh.rotation.y) * Math.min(1, dt * 3.5);
+          const toPlayerYaw = characterCamera === aileenState.mesh ? 0 :
+            Math.atan2(player.pos.x - aileenState.pos.x, player.pos.z - aileenState.pos.z);
+          const delta = toPlayerYaw - aileenState.mesh.rotation.y;
+          const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+          aileenState.mesh.rotation.y += turn * Math.min(1, dt * 3.5);
         }
         if (aileenState.mesh.userData && aileenState.mesh.userData.animate) {
-          aileenState.mesh.userData.animate(elapsed, isMoving, 0);
+          const nearby = player.pos.distanceTo(aileenState.pos) < 2.25;
+          aileenState.mesh.userData.animate(elapsed, isMoving, 0, reducedMotion, nearby ? 0.26 : 0);
         }
       }
 
       // 维尔 NPC 咨询台呼吸与视线微转
       if (willMesh && willMesh.userData && willMesh.userData.animate) {
-        const rel = Math.atan2(player.pos.x - 65.08, player.pos.z - (-16.1)) - willMesh.rotation.y;
-        willMesh.userData.animate(elapsed, Math.sin(rel) * 0.45);
+        const distance = player.pos.distanceTo(willMesh.position);
+        const rel = Math.atan2(player.pos.x - willMesh.position.x, player.pos.z - willMesh.position.z) - willMesh.rotation.y;
+        const facing = characterCamera === willMesh ? 0 : Math.sin(rel) * 0.45;
+        willMesh.userData.animate(elapsed, facing, reducedMotion, distance < 2.5 ? 0.34 : 0);
       }
 
       // 接近 Allen 南门时自动推开玻璃门，步行无缝进出
@@ -1107,7 +1162,21 @@
       }
 
       // 4. 更新相机
-      if (activeCameraPreset && CAMERA_PRESETS[activeCameraPreset]) {
+      if (characterCamera && activeCameraPreset) {
+        const isAileen = characterCamera === aileenState.mesh;
+        const facing = isAileen ? 0 : willMesh.rotation.y;
+        const y = isAileen ? 1.54 : 1.59;
+        const offset = facing + (isAileen ? 1 : -1) * facePresetAngle * Math.PI / 4;
+        facePresetPosition.set(
+          characterCamera.position.x + 0.93 * Math.sin(offset),
+          characterCamera.position.y + y + 0.025,
+          characterCamera.position.z + 0.93 * Math.cos(offset)
+        );
+        facePresetLook.copy(characterCamera.position);
+        facePresetLook.y += y;
+        camera.position.copy(facePresetPosition);
+        camera.lookAt(facePresetLook);
+      } else if (activeCameraPreset && CAMERA_PRESETS[activeCameraPreset]) {
         const pr = CAMERA_PRESETS[activeCameraPreset];
         camera.position.lerp(pr.pos, Math.min(1, dt * 8));
         camera.lookAt(pr.look);
