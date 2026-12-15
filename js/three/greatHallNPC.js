@@ -188,7 +188,7 @@
     aileenGroup.position.set(-2.05, 0, -4.35);
     aileenGroup.rotation.y = -Math.PI * 0.42;
     // Soft warm portrait fill light in front of Aileen so her eyes, nose, lips & jaw read clearly
-    const aileenFaceFill = new THREE.PointLight(0xffe8c8, 2.6, 3.2, 1.8);
+    const aileenFaceFill = new THREE.PointLight(0xffe8c8, 0.95, 3.2, 1.8);
     aileenFaceFill.position.set(0.14, 1.66, 0.72);
     aileenGroup.add(aileenFaceFill);
     group.add(aileenGroup);

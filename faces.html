@@ -2,7 +2,7 @@
 <style>body{margin:0;text-align:center;background:radial-gradient(ellipse at center,#39484d,#101619);color:#ecd4ab;font:16px Georgia,serif}canvas{display:block;touch-action:none}button,a{background:#172428;color:inherit;border:1px solid #997e58;border-radius:6px;padding:10px 16px;cursor:pointer;text-decoration:none;font:inherit}footer{position:absolute;bottom:6%;width:100%}header{position:absolute;top:6%;width:100%;letter-spacing:.3em}span{display:inline-block;width:42%}</style>
 <header><span>艾琳 · AILEEN</span><span>维尔 · WILL</span></header>
 <footer><button onclick="angle=0">正面</button> <button onclick="angle=.785">斜侧</button> <button onclick="angle=1.57">侧面</button> <button onclick="smile=1-smile">表情</button> <a href="./">游戏</a></footer>
-<script src="js/three/three.min.js"></script><script>window.HogwartsApp={}</script><script src="js/three/npcFaces.js?v=21"></script><script>
+<script src="js/three/three.min.js"></script><script>window.HogwartsApp={}</script><script src="js/three/npcFaces.js?v=22"></script><script>
 const T=THREE,r=new T.WebGLRenderer({antialias:true,alpha:true}),s=new T.Scene(),c=new T.PerspectiveCamera(29,1,.01,5);
 document.body.append(r.domElement);r.setPixelRatio(Math.min(2,devicePixelRatio));
 const heads=['aileen','will'].map(n=>HogwartsApp.NPCFaces.create(T,n));s.add(...heads,new T.HemisphereLight(0xfff8f0,0xc7ad9c,1.65));
