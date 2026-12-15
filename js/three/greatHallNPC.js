@@ -296,6 +296,9 @@
       }
 
       // Animate Aileen subtly (gaze toward player when close)
+      if (aileenGroup.userData.animate) {
+        aileenGroup.userData.animate(elapsed, false, 0, reducedMotion, 0.18);
+      }
       if (aileenGroup && aileenGroup.userData && aileenGroup.userData.update) {
         aileenGroup.userData.update(elapsed, 0, reducedMotion, 0.18);
       } else if (aileenRig && aileenRig.update && !reducedMotion) {

@@ -13,35 +13,15 @@
     }
   };
 
-  // Cache one diffuse texture per character across the library, forest and hall.
-  const photoAssets = { aileen: 'aileen-portrait.webp' };
-  const photoTextures = new WeakMap();
-
-  function attachPhotoTexture(THREE, character, material, onReady) {
-    const file = photoAssets[character];
-    if (!file || typeof document === 'undefined') return;
-    if (!photoTextures.has(THREE)) photoTextures.set(THREE, new Map());
-    const textures = photoTextures.get(THREE);
-    if (!textures.has(character)) {
-      const ready = new Promise(function (resolve) {
-        new THREE.TextureLoader().load('assets/textures/npc/' + file + '?v=2', function (texture) {
-          texture.colorSpace = THREE.SRGBColorSpace;
-          texture.anisotropy = 4;
-          resolve(texture);
-        }, undefined, function () { resolve(null); });
-      });
-      textures.set(character, ready);
+  function create(THREE, character) {
+    const portrait = window.HogwartsApp.AileenPortrait;
+    if (character === 'aileen' && portrait && typeof document !== 'undefined') {
+      return portrait.create(THREE, () => sculptHead(THREE, character));
     }
-    textures.get(character).then(function (texture) {
-      if (!texture) return;
-      material.map = texture;
-      material.vertexColors = false;
-      material.needsUpdate = true;
-      onReady();
-    });
+    return sculptHead(THREE, character);
   }
 
-  function create(THREE, character) {
+  function sculptHead(THREE, character) {
     const p = profiles[character];
     const head = new THREE.Group();
     head.name = character === 'aileen' ? 'AileenFace' : 'WillFace';
@@ -215,7 +195,6 @@
     }
 
     const dark = new THREE.MeshStandardMaterial({ color: 0x592d2a, roughness: 0.92 });
-    const detailStart = head.children.length;
     for (const side of [-1, 1]) {
       const x = side * 0.010, y = 0.073;
       oval(head, dark, x, y, front(x, y) + 0.001, 0.004, 0.0018, 0.001);
@@ -313,28 +292,6 @@
       }
       brow.geometry.computeVertexNormals();
       eyes.push({ opening, gaze, brow });
-    }
-
-    const moldedFeatures = head.children.slice(detailStart);
-    if (character === 'aileen') {
-      const pos = face.geometry.attributes.position;
-      const closedEyes = [], smileShape = [];
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        const eye = z > .033 ? blob(Math.abs(x), y, .036, .120, .025, .017) : 0;
-        const corner = z > .04 ? blob(Math.abs(x), y, .028, .052, .014, .015) : 0;
-        const center = z > .04 ? blob(x, y, 0, .042, .025, .015) : 0;
-        closedEyes.push(0, -(y - .120) * .83 * eye, 0);
-        smileShape.push(x * corner * .12, .005 * corner - .003 * center, .001 * corner);
-      }
-      face.geometry.morphTargetsRelative = true;
-      face.geometry.morphAttributes.position = [closedEyes, smileShape]
-        .map(values => new THREE.Float32BufferAttribute(values, 3));
-      face.updateMorphTargets();
-      attachPhotoTexture(THREE, character, skin, function () {
-        moldedFeatures.forEach(mesh => { mesh.visible = false; });
-        head.userData.photoPortrait = true;
-      });
     }
 
     // Hairline follows the temples and nape. The strands are modeled volumes
@@ -459,11 +416,6 @@
     head.userData.animateFace = function (elapsed, gazeYaw, reducedMotion, expression = 0) {
       const phase = (elapsed + (p.age ? 2.4 : 0.8)) % 5.1;
       const blink = reducedMotion ? 0 : Math.max(0, 1 - Math.abs(phase - 2.3) / 0.115);
-      if (head.userData.photoPortrait) {
-        face.morphTargetInfluences[0] = blink;
-        face.morphTargetInfluences[1] = clamp(expression, 0, 1);
-        return;
-      }
       eyes.forEach(function ({ opening, gaze, brow }, i) {
         opening.scale.y = 1 - blink * 0.93 - expression * 0.08;
         gaze.position.x = clamp(gazeYaw * 0.008, -0.004, 0.004);

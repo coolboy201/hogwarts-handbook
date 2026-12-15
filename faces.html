@@ -1,14 +1,138 @@
-<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>角色近景 · 霍格沃茨</title>
-<style>body{margin:0;text-align:center;background:radial-gradient(ellipse at center,#39484d,#101619);color:#ecd4ab;font:16px Georgia,serif}canvas{display:block;touch-action:none}button,a{background:#172428;color:inherit;border:1px solid #997e58;border-radius:6px;padding:10px 16px;cursor:pointer;text-decoration:none;font:inherit}footer{position:absolute;bottom:6%;width:100%}header{position:absolute;top:6%;width:100%;letter-spacing:.3em}span{display:inline-block;width:42%}</style>
-<header><span>艾琳 · AILEEN</span><span>维尔 · WILL</span></header>
-<footer><button onclick="angle=0">正面</button> <button onclick="angle=.785">斜侧</button> <button onclick="angle=1.57">侧面</button> <button onclick="smile=1-smile">表情</button> <a href="./">游戏</a></footer>
-<script src="js/three/three.min.js"></script><script>window.HogwartsApp={}</script><script src="js/three/npcFaces.js?v=22"></script><script>
-const T=THREE,r=new T.WebGLRenderer({antialias:true,alpha:true}),s=new T.Scene(),c=new T.PerspectiveCamera(29,1,.01,5);
-document.body.append(r.domElement);r.setPixelRatio(Math.min(2,devicePixelRatio));
-const heads=['aileen','will'].map(n=>HogwartsApp.NPCFaces.create(T,n));s.add(...heads,new T.HemisphereLight(0xfff8f0,0xc7ad9c,1.65));
-for(const [x,y,z,col,p] of [[-3,4,5,0xffeddc,2.05],[2,2,-3,0xffdfbd,3],[3,0,2,0xd1e3ff,.7]]){const l=new T.DirectionalLight(col,p);l.position.set(x,y,z);s.add(l)}
-let angle=0,smile=0;
-function size(){r.setSize(innerWidth,innerHeight);c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();c.position.set(0,.085,Math.max(1,1.25/c.aspect));heads.forEach((h,i)=>h.position.x=(i-.5)*Math.min(.42,.215*c.aspect*c.position.z))}
-size();onresize=size;r.domElement.onpointermove=e=>{if(e.buttons)angle+=e.movementX*.012};
-r.setAnimationLoop(t=>{heads.forEach((h,i)=>{h.rotation.y=(i?-angle:angle)-Math.atan2(h.position.x,c.position.z);h.userData.animateFace(t*.001,0,false,smile)});r.render(s,c)})
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>角色近景 · 霍格沃茨</title>
+<link rel="preload" href="assets/textures/npc/aileen-smile.webp?v=3" as="image">
+<style>
+:root{color-scheme:dark;--gold:#e8c994;--line:#ba996759}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:radial-gradient(ellipse 58% 77% at 50% 44%,#42535a 0%,#243235 50%,#0d171a 100%);color:var(--gold);font:16px Georgia,"Songti SC",serif}
+canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;z-index:1;left:0;width:100%;display:flex;align-items:center;justify-content:center;pointer-events:none}
+header{top:0;padding:calc(20px + env(safe-area-inset-top)) 16px 12px;background:linear-gradient(#06101170,transparent)}
+footer{bottom:0;padding:35px 8px calc(22px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#071012cc)}
+nav{display:flex;align-items:center;gap:3px;background:#0b181ae0;border:1px solid var(--line);border-radius:24px;padding:3px;pointer-events:auto;box-shadow:0 5px 22px #050e124d}
+button,a{color:inherit;font:inherit;background:transparent;text-decoration:none;border:0;padding:9px 18px;border-radius:20px;cursor:pointer;pointer-events:auto;white-space:nowrap}
+button[aria-pressed=true]{background:#e4c593;color:#1e211f}
+button:hover:not([aria-pressed=true]),a:hover{color:white;background:#ffffff10}
+button:focus-visible,a:focus-visible{outline:2px solid #ffdead;outline-offset:3px}
+small{font:12px Georgia;letter-spacing:.13em;margin-left:6px}
+a{position:absolute;right:3.4vw;font-size:15px}
+#status{position:fixed;left:50%;transform:translateX(-50%);top:46%;text-align:center;font-size:15px;color:#ffeac6;pointer-events:none}
+#status.failed{top:auto;bottom:85px;background:#1b1511cc;padding:5px 12px;white-space:nowrap}
+@media(max-width:680px){body{font-size:15px}header{justify-content:flex-start;padding:calc(14px + env(safe-area-inset-top)) 12px 8px}button,a{padding:9px 13px}small{display:none}a{right:7px}footer{padding-bottom:calc(17px + env(safe-area-inset-bottom))}}
+@media(max-height:490px){header{padding:6px 10px}footer{padding:8px}button,a{padding:6px 12px;font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+  <nav id="people" aria-label="角色">
+    <button data-focus="aileen">艾琳<small>AILEEN</small></button>
+    <button data-focus="will">维尔<small>WILL</small></button>
+    <button data-focus="both">双人</button>
+  </nav>
+  <a href="./">进入游戏 ↗</a>
+</header>
+<div id="status" role="status">正在载入角色…</div>
+<footer>
+  <nav id="pose" aria-label="近景角度和表情">
+    <button data-angle="0" aria-pressed="true">正面</button>
+    <button data-angle="45" aria-pressed="false">斜侧</button>
+    <button data-angle="90" aria-pressed="false">侧面</button>
+    <button id="expression" aria-pressed="false">表情</button>
+  </nav>
+</footer>
+<script src="js/three/three.min.js?v=10"></script>
+<script>window.HogwartsApp = {};</script>
+<script src="js/three/aileenPortrait.js?v=4"></script>
+<script src="js/three/npcFaces.js?v=23"></script>
+<script src="js/three/models.js?v=24"></script>
+<script>
+const T=THREE, stage=new T.WebGLRenderer({antialias:true,alpha:true});
+const view=stage.domElement;
+document.body.append(view);
+view.setAttribute('aria-label','拖动旋转角色，双击回到正面');
+const camera=new T.PerspectiveCamera(25,1,.01,5);
+const subjects=[HogwartsApp.Models.createAileenNPC(T),HogwartsApp.Models.createWillNPC(T)].map((body,i)=>{
+  const scene=new T.Scene();
+  scene.add(body,new T.HemisphereLight(0xfff8f0,0xc7ad9c,1.65));
+  for(const [x,y,z,col,p] of [[-3,4,5,0xffeddc,2.05],[2,2,-3,0xffdfbd,3],[3,0,2,0xd1e3ff,.7]]){
+    const light=new T.DirectionalLight(col,p);
+    light.position.set(x,y,z);
+    scene.add(light);
+  }
+  return {scene,body,head:body.userData.head};
+});
+const focusButtons=document.querySelectorAll('[data-focus]'), poses=document.querySelectorAll('[data-angle]');
+const statusLabel=document.getElementById('status'), expression=document.getElementById('expression');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const query=new URLSearchParams(location.search).get('focus');
+let focus=['aileen','will','both'].includes(query)?query:innerWidth<680?'aileen':'both';
+let angle=0,target=0,strength=0,smiling=false,down=null,last=0,photo=0;
+function choose(name){
+  focus=name;
+  focusButtons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.focus===name));
+  statusLabel.hidden=focus==='will'||photo===1;
+  if(photo===-1){statusLabel.className='failed';statusLabel.textContent='贴图未载入，正在显示备用模型';}
+}
+const portrait=subjects[0].head;
+if(portrait.userData.ready) {
+  portrait.addEventListener('portraitready',()=>{
+    photo=portrait.userData.photoPortrait?1:-1;
+    choose(focus);
+  });
+} else photo=-1;
+function pose(deg) {
+  target=deg*Math.PI/180;
+  poses.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.angle)===deg));
+}
+focusButtons.forEach(b=>b.onclick=()=>choose(b.dataset.focus));
+poses.forEach(b=>b.onclick=()=>pose(Number(b.dataset.angle)));
+expression.onclick=()=>{smiling=!smiling;expression.setAttribute('aria-pressed',smiling);};
+view.onpointerdown=e=>{
+  view.setPointerCapture(e.pointerId);
+  down={id:e.pointerId,x:e.clientX,a:angle};
+};
+view.onpointermove=e=>{
+  if(!down||e.pointerId!==down.id)return;
+  angle=target=down.a+(e.clientX-down.x)*Math.PI/Math.min(420,innerWidth*.82);
+  poses.forEach(b=>b.setAttribute('aria-pressed','false'));
+};
+view.onlostpointercapture=()=>{down=null;};
+view.ondblclick=()=>pose(0);
+function size(){
+  stage.setPixelRatio(Math.min(2,devicePixelRatio));
+  stage.setSize(innerWidth,innerHeight);
+}
+size();
+addEventListener('resize',size);
+choose(focus);
+stage.setScissorTest(true);
+stage.setAnimationLoop(time=>{
+  const k=reduced.matches?1:1-Math.exp(-Math.min(.1,(time-last)/1000)*16);
+  last=time;
+  angle+=(target-angle)*k;
+  strength+=((smiling?1:0)-strength)*k;
+  const double=focus==='both', w=double?innerWidth/2:innerWidth, h=innerHeight;
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  subjects.forEach(({scene,body,head},i)=>{
+    if(!double&&i!==(focus==='aileen'?0:1))return;
+    const left=double?i*w:0;
+    stage.setViewport(left,0,w,h);
+    stage.setScissor(left,0,w,h);
+    body.rotation.y=(i&&double?-1:1)*angle;
+    const height=(i?1.48:1.44)+.086;
+    const distance=Math.max(h<490?1.205:1.08,(double?.67:.622)/camera.aspect);
+    camera.position.set(0,height,distance);
+    if(i===0&&photo===0){stage.clear();return;}
+    head.userData.animateFace(time*.001,0,reduced.matches,strength);
+    stage.render(scene,camera);
+  });
+});
 </script>
+</body>
+</html>

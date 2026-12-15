@@ -1190,14 +1190,92 @@
   }
 
   /* ---------------- 9. 原创同学 NPC：艾琳（Aileen）写实近景 3D 角色 ---------------- */
+  function fitAileenCollar(T, parent) {
+    // Ring measurements in body-local space. Each row can drape independently.
+    const cloth = new T.MeshStandardMaterial({ vertexColors:true, roughness:.95, side:T.DoubleSide });
+    const metal = new T.MeshStandardMaterial({ color:0xd9ac64, metalness:.46, roughness:.35 });
+    const pi = Math.PI;
+    function weave(name, n, m, vertex) {
+      const pos=[], color=[], index=[];
+      for(let j=0;j<=m;j++) for(let i=0;i<=n;i++) {
+        const [x,y,z,c,t]=vertex(i/n,j/m,j);
+        pos.push(x,y,z);
+        const rgb=new T.Color(c).multiplyScalar(t);
+        color.push(rgb.r,rgb.g,rgb.b);
+        const k=pos.length/3-1;
+        if(i&&j) index.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
+      }
+      const geometry=new T.BufferGeometry();
+      geometry.setIndex(index);
+      geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
+      geometry.computeVertexNormals();
+      const piece=new T.Mesh(geometry,cloth);
+      piece.name=name;
+      piece.castShadow=true;
+      parent.add(piece);
+    }
+    // Taper the shoulders and open the front of the outer robe over the knitwear.
+    const rows=[
+      [.88,.197,.146],[.976,.184,.132],[1.067,.171,.129],[1.15,.167,.139],
+      [1.228,.180,.140],[1.265,.188,.133],[1.292,.183,.121],[1.307,.171,.113],
+      [1.319,.139,.098],[1.330,.106,.083],[1.336,.078,.066],[1.341,.052,.049]
+    ];
+    for(const outer of [false,true]) {
+      weave(outer?'Mantle':'Jumper',100,rows.length-1,(u,v,j)=>{
+        const [y,rx,rz]=rows[j];
+        const fullness=1-T.MathUtils.smoothstep(y,1.22,1.36);
+        const angle=pi+(u-.5)*(outer?pi*2-.56-fullness*.44:pi*2);
+        const edge=Math.min(u,1-u);
+        const fold=Math.sin(17*angle-y*3.1)*.004+Math.sin(29*angle+y*2.5)*.0026;
+        const w=rx+(outer?.011+.069*fullness:0)+fold*fullness;
+        const d=rz+(outer?.013:0)+fold*(.25+fullness);
+        const color=!outer?0x384355:edge<.015?0x424558:0x1d2534;
+        const light=(.94+15*fold)*(1-.38*T.MathUtils.smoothstep(y,1.286,1.36));
+        return [Math.sin(angle)*w,y+(outer?.004:0),Math.cos(angle)*d,color,light];
+      });
+    }
+    // Two overlapping wool folds with narrow woven gold selvedges.
+    function band(v){
+      return (v>.115&&v<.148)||(v>.177&&v<.202)||(v>.785&&v<.811);
+    }
+    for(let layer=0;layer<2;layer++) {
+      weave('ScarfFold',80,48,(u,v)=>{
+        const a=2*pi*u, sn=Math.sin(a), cs=Math.cos(a), front=.5+.5*cs;
+        const h=Math.sin(pi*v), ripple=.0014*Math.sin(5*a+v*3)+.0013*Math.sin(11*a-v*2);
+        const r=layer ? .101-.030*v+.010*h : .079-.039*v+.009*h;
+        const radius=r+ripple + .0011*Math.sin(v*3*pi+sn*1.3);
+        const y=(layer?1.340:1.360)+v*.047
+          -(layer?.039:.026)*front*front + (layer?1:-1)*.008*sn+.003*Math.cos(3*a+v);
+        const z=cs*(radius+.006+(layer?.035:.028)*front*front*(1-v))+.006*front;
+        const wool=(.84+.13*h+.048*Math.sin(v*145)+.036*Math.sin(a*31+v))*(.65+.35*Math.min(1,v*5));
+        return [sn*radius,y,z,band(v)?0xd0a058:0x762637,wool];
+      });
+    }
+    weave('ScarfEnd',30,38,(u,v)=>{
+      const x=-.052+.033*v+.081*(u-.5);
+      const y=1.080+.226*v+.018*u;
+      const z=.158+.004*Math.sin(u*2*pi+.6*v)-.041*v**10-.38*x*x;
+      return [x,y,z,band(u)?0xcd9c57:0x722634,.83+.13*Math.sin(u*2*pi)+.03*Math.cos(v*52)];
+    });
+    // Small brass clasp over the right lapel.
+    const pin=new T.Group();
+    pin.position.set(.092,1.283,.131);
+    pin.rotation.y=.25;
+    pin.rotation.x=-.34;
+    pin.add(new T.Mesh(new T.TorusGeometry(.013,.0015,8,36),metal));
+    const star=new T.Mesh(new T.OctahedronGeometry(.009),metal);
+    star.scale.set(.67,1.27,.42);
+    pin.add(star);
+    parent.add(pin);
+  }
+
   function createAileenNPC(THREE) {
     const root = new THREE.Group();
     root.name = 'NPC_Aileen';
 
     const robeMat = new THREE.MeshStandardMaterial({ color: 0x1e2532, roughness: 0.82, metalness: 0.05 });
-    const sweaterMat = new THREE.MeshStandardMaterial({ color: 0x354458, roughness: 0.86, metalness: 0.03 });
-    const scarfMat = new THREE.MeshStandardMaterial({ color: 0x6f312c, roughness: 0.88, metalness: 0.02 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6cbb8, roughness: 0.64, metalness: 0.02 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xbf866f, roughness: 0.64, metalness: 0.02 });
     const bootMat = new THREE.MeshStandardMaterial({ color: 0x241d18, roughness: 0.55 });
     const bookMat = new THREE.MeshStandardMaterial({ color: 0x5c3723, roughness: 0.72 });
 
@@ -1229,26 +1307,10 @@
     skirt.castShadow = true;
     bodyGroup.add(skirt);
 
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.165, 0.42, 18), sweaterMat);
-    torso.position.set(0, 1.15, 0);
-    torso.castShadow = true;
-    bodyGroup.add(torso);
+    fitAileenCollar(THREE, bodyGroup);
 
-    const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.30, 0.52, 20, 1, true, Math.PI * 0.22, Math.PI * 1.56), robeMat);
-    cloak.position.set(0, 1.10, -0.02);
-    bodyGroup.add(cloak);
-
-    const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.032, 8, 18), scarfMat);
-    scarfRing.rotation.x = Math.PI / 2;
-    scarfRing.position.set(0, 1.36, 0.01);
-    bodyGroup.add(scarfRing);
-    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.03), scarfMat);
-    scarfTail.position.set(-0.06, 1.22, 0.15);
-    scarfTail.rotation.z = 0.08;
-    bodyGroup.add(scarfTail);
-
-    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.48, 10), robeMat);
-    leftArm.position.set(-0.22, 1.10, 0.06);
+    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.048, 0.431, 18), robeMat);
+    leftArm.position.set(-0.208, 1.065, 0.06);
     leftArm.rotation.x = -0.45;
     leftArm.rotation.z = -0.18;
     bodyGroup.add(leftArm);
@@ -1258,15 +1320,23 @@
     heldBook.rotation.x = -0.22;
     bodyGroup.add(heldBook);
 
-    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.48, 10), robeMat);
-    rightArm.position.set(0.23, 1.08, 0.02);
+    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.048, 0.431, 18), robeMat);
+    rightArm.position.set(0.211, 1.066, 0.02);
     rightArm.rotation.z = 0.12;
     bodyGroup.add(rightArm);
     const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), skinMat);
-    rightHand.position.set(0.25, 0.84, 0.04);
+    rightHand.position.set(0.238, 0.842, 0.036);
     bodyGroup.add(rightHand);
 
     const head = window.HogwartsApp.NPCFaces.create(THREE, 'aileen');
+    if (head.userData.ready) {
+      bodyGroup.visible = false;
+      function showCharacter() {
+        bodyGroup.visible = true;
+        head.removeEventListener('portraitready', showCharacter);
+      }
+      head.addEventListener('portraitready', showCharacter);
+    }
     head.position.set(0, 1.44, 0.01);
     bodyGroup.add(head);
 
