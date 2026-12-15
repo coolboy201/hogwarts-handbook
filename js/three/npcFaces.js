@@ -13,6 +13,33 @@
     }
   };
 
+  // Cache one diffuse texture per character across the library, forest and hall.
+  const photoAssets = { aileen: 'aileen-face.webp' };
+  const photoTextures = new WeakMap();
+
+  function attachPhotoTexture(THREE, character, material) {
+    const file = photoAssets[character];
+    if (!file || typeof document === 'undefined') return;
+    if (!photoTextures.has(THREE)) photoTextures.set(THREE, new Map());
+    const textures = photoTextures.get(THREE);
+    if (!textures.has(character)) {
+      const ready = new Promise(function (resolve) {
+        new THREE.TextureLoader().load('assets/textures/npc/' + file + '?v=1', function (texture) {
+          texture.colorSpace = THREE.SRGBColorSpace;
+          texture.anisotropy = 4;
+          resolve(texture);
+        }, undefined, function () { resolve(null); });
+      });
+      textures.set(character, ready);
+    }
+    textures.get(character).then(function (texture) {
+      if (!texture) return;
+      material.map = texture;
+      material.vertexColors = false;
+      material.needsUpdate = true;
+    });
+  }
+
   function create(THREE, character) {
     const p = profiles[character];
     const head = new THREE.Group();
@@ -21,7 +48,7 @@
     const tint = new THREE.Color(p.skin);
     const flush = new THREE.Color(p.flush);
     const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.18 });
-    // Seeded fine skin grain. No photo data or external assets.
+    // Fine skin grain complements the diffuse texture under moving lights.
     let seed = character === 'aileen' ? 151 : 367;
     const random = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 4294967296);
     const pores = new Uint8Array(512*256*4);
@@ -150,6 +177,7 @@
     });
     face.name = 'ContinuousFace';
     face.castShadow = true;
+    attachPhotoTexture(THREE, character, skin);
 
     function oval(parent, material, x, y, z, w, h, d) {
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), material);
